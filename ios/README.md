@@ -73,10 +73,12 @@ ios/
 │   ├── RemovePasskeySheet.swift        remove a passkey after step-up
 │   ├── ReportAbuse.swift               prefilled support mailto (no automatic content)
 │   ├── StepUpSheet.swift               passkey+TOTP step-up for device actions
+│   ├── PrivacyInfo.xcprivacy           tracking/required-reason manifest
 │   └── TesseraApp.swift                SwiftUI app entry
 ├── TesseraAppTests/
 │   ├── AppConfigTests.swift            URL/pins/device-name validation
-│   └── ContactQRTests.swift            contact payload/parse/manual input
+│   ├── ContactQRTests.swift            contact payload/parse/manual input
+│   └── ReportAbuseTests.swift          report mailto without automatic content
 ├── Sources/TesseraCore/
 │   ├── CoreTypes.swift                 base64url/hex/errors
 │   ├── KeychainStore.swift             device-only Keychain
