@@ -657,6 +657,26 @@ paths:
                   items:
                     type: array
                     items: { $ref: '#/components/schemas/Device' }
+  /v1/devices/{device_id}:
+    patch:
+      summary: Rename an owned device (non-security metadata)
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200': { description: Device renamed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/devices/register:
     post:
       summary: Register a new pending device
@@ -910,6 +930,139 @@ paths:
         $ref: '#/components/requestBodies/StepUpToken'
       responses:
         '204': { description: Revoked }
+  /v1/account/recovery-codes/rotate:
+    post:
+      summary: Rotate all recovery codes (step-up recovery.rotate)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code_hashes, step_up_token]
+              properties:
+                code_hashes:
+                  type: array
+                  minItems: 10
+                  maxItems: 10
+                  items: { type: string }
+                step_up_token: { type: string }
+      responses:
+        '200':
+          description: Codes replaced
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count: { type: integer }
+  /v1/account/totp/reset:
+    post:
+      summary: Start TOTP reset (step-up totp.reset)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [secret_base32, code, step_up_token]
+              properties:
+                secret_base32: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                step_up_token: { type: string }
+      responses:
+        '200': { description: New TOTP secret enrolled }
+  /v1/account/passkeys:
+    get:
+      summary: List own passkeys (metadata only)
+      responses:
+        '200':
+          description: Passkey metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [passkeys]
+                properties:
+                  passkeys:
+                    type: array
+                    items: { $ref: '#/components/schemas/Passkey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/account/passkeys/begin:
+    post:
+      summary: Begin adding a backup passkey (step-up passkey.add)
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpToken'
+      responses:
+        '200':
+          description: Registration options and one-time flow id
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [flow_id, options]
+                properties:
+                  flow_id: { type: string, format: uuid }
+                  options: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/account/passkeys/complete:
+    post:
+      summary: Complete adding a backup passkey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [flow_id, response]
+              properties:
+                flow_id: { type: string, format: uuid }
+                response: { type: object, description: WebAuthn registration response }
+      responses:
+        '200':
+          description: Credential added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credential_id, verified]
+                properties:
+                  credential_id: { type: string }
+                  verified: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /v1/account/passkeys/{passkey_id}:
+    patch:
+      summary: Rename a passkey label
+      parameters:
+        - $ref: '#/components/parameters/PasskeyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [label]
+              properties:
+                label: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200': { description: Passkey renamed }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Remove a passkey (step-up passkey.remove; last passkey refused)
+      parameters:
+        - $ref: '#/components/parameters/PasskeyId'
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpToken'
+      responses:
+        '200': { description: Passkey removed }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Cannot remove the last passkey }
 components:
   securitySchemes:
     DPoPAuth:
@@ -925,6 +1078,11 @@ components:
   parameters:
     DeviceId:
       name: device_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PasskeyId:
+      name: passkey_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1036,6 +1194,19 @@ components:
         device_name: { type: [string, 'null'] }
         created_at: { type: string, format: date-time }
         last_seen_at: { type: [string, 'null'], format: date-time }
+    Passkey:
+      type: object
+      required: [id, created_at, transports]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: [string, 'null'], maxLength: 64 }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: [string, 'null'], format: date-time }
+        backed_up: { type: [boolean, 'null'] }
+        device_type: { type: [string, 'null'] }
+        transports:
+          type: array
+          items: { type: string }
     DeviceRegistration:
       type: object
       additionalProperties: false

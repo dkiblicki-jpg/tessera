@@ -34,6 +34,11 @@ for beta; they are v1.1, not beta blockers.
 - iOS: 50 core and 6 app tests written, not compiled (no Xcode).
 - Local git repository initialized and initial snapshot committed
   (`6529eb6`); remote is not configured.
+- OpenAPI v1 now covers device rename, recovery rotation, TOTP reset and all
+  passkey list/add/rename/remove endpoints; Redocly lint validates (warnings
+  only).
+- Local server production-dependency SBOM generated (CycloneDX, 490
+  components); CI Syft SBOM remains unobserved.
 - Build outputs are unsigned; no production signing material is present.
 
 ## 3. What cannot be closed from this environment

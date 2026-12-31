@@ -105,6 +105,7 @@ Tag/release:
   validation пока не добавлены. Evidence:
   [Android SBOM](evidence/2026-12-30-android-sbom.md); latest release/SBOM
   re-verification: [release hardening](evidence/2026-12-31-release-hardening.md).
+  Local server production SBOM attempt: [server SBOM](evidence/2026-12-31-server-sbom.md).
 - SBOM подписан/приложен к релизу; хранится ≥ срок поддержки.
 - VEX для известных CVE; SCA alerts triage SLA. Критичные CVE в crypto/auth —
   блокер.
