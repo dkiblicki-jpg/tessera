@@ -513,6 +513,88 @@ describe('auth HTTP API', () => {
     expect(passkeys[0]?.label).toBeNull();
   });
 
+  it('adds, labels and removes passkeys over HTTP while refusing the last one', async () => {
+    const account = await registerAccount(env, '+14155550147');
+    const headersFor = (method: string, path: string) =>
+      accessHeaders(
+        env,
+        account.device,
+        method,
+        path,
+        account.tokens.access_token,
+      );
+    const addStep = await httpStepUp(env, account, 'passkey.add');
+    const begin = await app.inject({
+      method: 'POST',
+      url: '/v1/account/passkeys/begin',
+      headers: await headersFor('POST', '/v1/account/passkeys/begin'),
+      payload: { step_up_token: addStep.token },
+    });
+    expect(begin.statusCode).toBe(200);
+    const options = begin.json().options as PublicKeyCredentialCreationOptionsJSON;
+    const backup = await SoftwareAuthenticator.create({
+      rpId: env.config.rpId,
+      origin: env.config.expectedOrigin,
+      userHandle: account.accountId,
+    });
+    const complete = await app.inject({
+      method: 'POST',
+      url: '/v1/account/passkeys/complete',
+      headers: await headersFor('POST', '/v1/account/passkeys/complete'),
+      payload: {
+        flow_id: begin.json().flow_id,
+        response: backup.registration(options.challenge),
+      },
+    });
+    expect(complete.statusCode).toBe(200);
+    expect(complete.json().verified).toBe(true);
+
+    const listPath = '/v1/account/passkeys';
+    const list = async () =>
+      app.inject({
+        method: 'GET',
+        url: listPath,
+        headers: await headersFor('GET', listPath),
+      });
+    const listed = await list();
+    expect(listed.statusCode).toBe(200);
+    const passkeys = listed.json().passkeys as Array<{ id: string; label: string | null }>;
+    expect(passkeys).toHaveLength(2);
+    const backupId = passkeys[1]!.id;
+
+    const renamePath = `/v1/account/passkeys/${backupId}`;
+    const rename = await app.inject({
+      method: 'PATCH',
+      url: renamePath,
+      headers: await headersFor('PATCH', renamePath),
+      payload: { label: 'Backup' },
+    });
+    expect(rename.statusCode).toBe(200);
+    expect((await list()).json().passkeys[1].label).toBe('Backup');
+
+    const removeStep = await httpStepUp(env, account, 'passkey.remove');
+    const remove = await app.inject({
+      method: 'DELETE',
+      url: renamePath,
+      headers: await headersFor('DELETE', renamePath),
+      payload: { step_up_token: removeStep.token },
+    });
+    expect(remove.statusCode).toBe(200);
+    const afterRemove = (await list()).json().passkeys as Array<{ id: string }>;
+    expect(afterRemove).toHaveLength(1);
+
+    const lastStep = await httpStepUp(env, account, 'passkey.remove');
+    const lastPath = `/v1/account/passkeys/${afterRemove[0]!.id}`;
+    const last = await app.inject({
+      method: 'DELETE',
+      url: lastPath,
+      headers: await headersFor('DELETE', lastPath),
+      payload: { step_up_token: lastStep.token },
+    });
+    expect(last.statusCode).toBe(409);
+    expect((await list()).json().passkeys).toHaveLength(1);
+  });
+
   it('resets TOTP over HTTP before accepting the new secret', async () => {
     const account = await registerAccount(env, '+14155550132');
     const { token } = await httpStepUp(env, account, 'totp.reset');
