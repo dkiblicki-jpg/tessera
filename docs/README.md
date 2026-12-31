@@ -17,6 +17,10 @@
 | [beta-readiness.md](beta-readiness.md) | Блокеры beta и необходимые внешние ресурсы |
 | [rollout.md](rollout.md) | Пилот, staged rollout, rollback, поддержка |
 | [deviations.md](deviations.md) | Реестр компромиссов и открытых рисков |
+| [privacy-policy-draft.md](privacy-policy-draft.md) | Черновик privacy policy (требует legal review) |
+| [data-safety.md](data-safety.md) | Черновик Data Safety/App Privacy mapping |
+| [agpl-decision.md](agpl-decision.md) | Варианты решения AGPL/libsignal (decision pending) |
+| [audit-readiness.md](audit-readiness.md) | Пакет для внешних аудитов |
 
 Корневой [README](../README.md) содержит честную матрицу готовности.
 `openapi.yaml` — контракт API. Реализованы relay core, auth-core
