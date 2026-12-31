@@ -1,0 +1,37 @@
+# Документация Tessera
+
+| Документ | Содержание |
+|---|---|
+| [scope.md](scope.md) | Scope v1.0, требования, вне scope, платформенные ограничения |
+| [architecture.md](architecture.md) | Компоненты, trust boundaries, потоки, хранение, DR |
+| [threat-model.md](threat-model.md) | Модель нарушителя, STRIDE, privacy impact assessment |
+| [crypto-spec.md](crypto-spec.md) | libsignal/MLS, ключи, вложения, KMS, TLS, recovery |
+| [api-and-data-model.md](api-and-data-model.md) | API, схема accounts/relay, отсутствие message-таблиц |
+| [retention.md](retention.md) | Расписание хранения, удаление, доказательства |
+| [mobile.md](mobile.md) | Android `:core` (реализован) и iOS `TesseraCore` (source, macOS CI job добавлен), storage/push/UI |
+| [contact-discovery.md](contact-discovery.md) | OPRF/Bloom design v1.1; v1.0 disabled |
+| [testing.md](testing.md) | Матрица обязательных тестов и блокирующие критерии |
+| [sdlc-and-supply-chain.md](sdlc-and-supply-chain.md) | CI/CD, SBOM, подписанные сборки, review gates |
+| [operations.md](operations.md) | SLO, метрики, алерты, on-call |
+| [runbooks.md](runbooks.md) | Runbooks и incident response |
+| [rollout.md](rollout.md) | Пилот, staged rollout, rollback, поддержка |
+| [deviations.md](deviations.md) | Реестр компромиссов и открытых рисков |
+
+Корневой [README](../README.md) содержит честную матрицу готовности.
+`openapi.yaml` — контракт API. Реализованы relay core, auth-core
+(регистрация, passkey+TOTP, step-up, device approval/revoke, account deletion,
+refresh, DB rate limits, relay drain outbox, push FCM/APNs, prekey bundle/OTK,
+device identity card,
+DPoP WebSocket wake, Play Integrity + App Attest server verifiers and Android/iOS providers (not E2E/credentials), Postgres LISTEN/NOTIFY wake bus (two-instance live relay tested), relay per-device rate
+limits, 2-code/72h recovery reset, lost-passkey/lost-TOTP recovery, SMS
+fallback for lost TOTP (after passkey) and lost passkey (after TOTP)), Android
+`:core` (74 unit + 10 instrumentation, API37 schema v6) + `:app` auth/account + 1:1 chat UI + contact QR add/my QR + safety-number QR + key-change warning + recovery-code rotation + TOTP reset + backup passkey + passkey list/remove/rename + device rename + local chat/contact removal + clear local history + local block + Play Integrity nonce binding + attachments/FCM push client (34 unit,
+assembleDebug; passkey/HTTPS/backend не E2E) и iOS `TesseraCore` source (50
+тестов; TesseraSession bootstrap/reopen, LocalContacts/conversation summaries,
+AuthClient+recovery+push-token,
+PasskeyCeremony, APNs PushNotificationCoordinator, text/attachment
+ChatTransport with per-device copies/retry, DPoP WebSocket wake,
+Android-compatible AttachmentCipher, Argon2id/TOTP, App Attest provider;
+XcodeGen app target и 6 app unit-тестов; macOS CI jobs добавлены, результат не
+наблюдался).
+Edge WAF (IaC-модуль добавлен, не развёрнут), Android attachment/multi-device E2E, production FCM/APNs E2E, iOS CI/signed app result пока нет; XcodeGen app/UI добавлены как unsigned simulator target.

@@ -1,0 +1,14 @@
+# Replace placeholder teams with real GitHub teams before enabling required reviews.
+*                               @tessera/security-owners
+/docs/crypto-spec.md            @tessera/security-owners @tessera/crypto-reviewers
+/docs/threat-model.md           @tessera/security-owners @tessera/privacy-reviewers
+/docs/retention.md              @tessera/security-owners @tessera/privacy-reviewers
+/server/src/auth.ts             @tessera/security-owners
+/server/src/envelope-store.ts   @tessera/security-owners
+/server/migrations/             @tessera/security-owners
+/openapi.yaml                   @tessera/security-owners
+/.github/workflows/             @tessera/release-owners @tessera/security-owners
+/infra/                         @tessera/security-owners @tessera/sre
+/ios/Sources/TesseraCore/       @tessera/security-owners @tessera/mobile
+/android/core/src/main/         @tessera/security-owners @tessera/mobile
+/android/app/src/main/          @tessera/security-owners @tessera/mobile

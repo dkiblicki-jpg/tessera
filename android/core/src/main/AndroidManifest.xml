@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+      This library owns local E2EE state. Cloud backup and device-to-device
+      transfer are disabled so SQLCipher, hardware-wrapped DEKs, session records
+      and token ciphertext are never copied off-device by the OS. A future
+      encrypted-backup feature would have to be an explicit, separately reviewed
+      change with a user-held key; it must not be enabled here.
+    -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="false"
+        tools:replace="android:allowBackup,android:dataExtractionRules,android:fullBackupContent,android:networkSecurityConfig,android:usesCleartextTraffic" />
+
+</manifest>

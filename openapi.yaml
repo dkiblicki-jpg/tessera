@@ -1,0 +1,1143 @@
+openapi: 3.1.0
+info:
+  title: Tessera API
+  version: 1.0.0
+  license:
+    name: UNLICENSED - pre-production, legal review required
+  description: |
+    Contract for the account/auth, device and relay planes. The server never
+    stores message history or decryption keys. Relay records are opaque
+    envelopes with TTL <= 7 days, deleted after ack.
+
+    Implemented: relay core and auth-core (registration, passkey+TOTP,
+    refresh, step-up, device approval/revoke, logout, account deletion).
+    SMS fallback is contract-only here; the contract is not evidence that
+    endpoint is deployed. Delayed account recovery (two codes + 72h), lost
+    passkey (TOTP + code) and lost TOTP (passkey + code) recovery are
+    implemented. Relay has DB-backed per-device
+    limits for upload/pull/ack (429 + Retry-After). Edge WAF and storage quotas
+    remain deployment requirements. Push token
+    registration, the internal generic-wake push service, relay drain,
+    prekey bundle/OTK consumption and the DPoP-bound WebSocket wake path are
+    implemented; production FCM/APNs credentials and multi-instance WebSocket
+    fan-out are not exercised by tests. Independent security review is still
+    required.
+
+    Every protected request requires a short-lived access JWT bound to a
+    hardware-backed DPoP key (`cnf.jkt`) and a fresh DPoP proof (`DPoP`
+    header) whose `ath` is the SHA-256 of that access token. Envelope and
+    message identifiers are never placed in logs.
+
+servers:
+  - url: https://api.tessera.example
+    description: Production (TLS 1.3, HSTS, certificate pinning)
+security:
+  - DPoPAuth: []
+    DPoPProof: []
+paths:
+  /healthz:
+    get:
+      summary: Liveness
+      security: []
+      responses:
+        '200': { description: Alive }
+  /.well-known/jwks.json:
+    get:
+      summary: Public JWT verification keys (ES256) for relay/PUSH consumers
+      security: []
+      responses:
+        '200': { description: JWKS }
+  /readyz:
+    get:
+      summary: Readiness
+      security: []
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready }
+  /v1/registration/sms/start:
+    post:
+      summary: Start phone verification (registration or recovery)
+      security: []
+      description: |
+        Returns the same response for registered and unregistered numbers.
+        Rate limited per number, IP and device. SMS is never used to bypass
+        passkey+TOTP after registration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  description: E.164, normalized client-side and server-side
+                  pattern: '^\+[1-9][0-9]{7,14}$'
+      responses:
+        '202': { description: Verification challenge created (uniform) }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/registration/sms/verify:
+    post:
+      summary: Verify SMS OTP
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge_id, code]
+              properties:
+                challenge_id: { type: string, format: uuid }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Registration/recovery ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/webauthn/register/begin:
+    post:
+      summary: Begin passkey registration
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Ticket'
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+  /v1/auth/webauthn/register/complete:
+    post:
+      summary: Complete passkey registration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [flow_id, response]
+              properties:
+                flow_id: { type: string, format: uuid }
+                response: { type: object, description: WebAuthn registration response }
+      responses:
+        '200': { description: Credential registered }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /v1/auth/totp/enroll:
+    post:
+      summary: Enroll TOTP secret (client-generated, TLS-only)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, secret_base32]
+              properties:
+                ticket: { type: string }
+                secret_base32: { type: string }
+      responses:
+        '200': { description: Secret stored encrypted by KMS; confirmation required }
+  /v1/auth/totp/confirm:
+    post:
+      summary: Confirm TOTP enrollment or login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                ticket: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { description: TOTP accepted }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/start:
+    post:
+      summary: Start delayed account recovery with two one-time codes
+      security: []
+      description: |
+        Requires the registered phone and two distinct unused recovery codes.
+        Codes are consumed immediately and the returned claim_secret is shown
+        once. A generic SMS warning is sent. No factor/device is changed until
+        the 72-hour not_before passes and claim succeeds. A trusted active
+        device can list/cancel pending requests.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone, codes]
+              properties:
+                phone: { type: string }
+                codes:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '200':
+          description: Pending recovery request (72-hour delay)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id, claim_secret, not_before, expires_at]
+                properties:
+                  request_id: { type: string, format: uuid }
+                  claim_secret: { type: string }
+                  not_before: { type: string, format: date-time }
+                  expires_at: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/passkey:
+    post:
+      summary: Recover a lost passkey with TOTP + one recovery code
+      security: []
+      description: |
+        Verifies the account phone, current TOTP and one unused recovery code,
+        consumes the code, and returns a short-lived recovery ticket. Use the
+        ordinary WebAuthn register begin/complete endpoints with this ticket;
+        successful completion replaces all old passkeys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone, totp_code, recovery_code]
+              properties:
+                phone: { type: string }
+                totp_code: { type: string, pattern: '^[0-9]{6}$' }
+                recovery_code: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '200':
+          description: Recovery ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/totp:
+    post:
+      summary: Recover a lost TOTP with passkey login ticket + one recovery code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, recovery_code]
+              properties:
+                ticket: { type: string }
+                recovery_code: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '200':
+          description: Recovery ticket for totp enroll/confirm
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/sms/start:
+    post:
+      summary: Start lost-TOTP SMS fallback after a passkey login ticket
+      description: |
+        Only a login ticket created after a successful passkey may call this.
+        The SMS is sent to the already-registered phone supplied by the user.
+        A verified SMS only opens a short recovery ticket for TOTP replacement;
+        it is not a normal login and never replaces passkey+TOTP for login.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, phone]
+              properties:
+                ticket: { type: string }
+                phone: { type: string, minLength: 1, maxLength: 32 }
+      responses:
+        '200':
+          description: SMS challenge created for the registered phone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_id, expires_in]
+                properties:
+                  challenge_id: { type: string, format: uuid }
+                  expires_in: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/sms/verify:
+    post:
+      summary: Verify lost-TOTP SMS fallback and issue a TOTP recovery ticket
+      description: |
+        Consumes the login ticket and SMS challenge. Returns a one-shot
+        recovery ticket valid only for TOTP enroll/confirm.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, phone, challenge_id, code]
+              properties:
+                ticket: { type: string }
+                phone: { type: string, minLength: 1, maxLength: 32 }
+                challenge_id: { type: string, format: uuid }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Recovery ticket for totp enroll/confirm
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/passkey/sms/start:
+    post:
+      summary: Start lost-passkey SMS fallback after TOTP verification
+      description: |
+        Verifies the current TOTP first, then sends SMS to the already-registered
+        phone. The SMS only opens a recovery ticket for replacement passkey
+        enrollment; it never logs in and never replaces normal passkey+TOTP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone, totp_code]
+              properties:
+                phone: { type: string, minLength: 1, maxLength: 32 }
+                totp_code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: SMS challenge created for the registered phone
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_id, expires_in]
+                properties:
+                  challenge_id: { type: string, format: uuid }
+                  expires_in: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/passkey/sms/verify:
+    post:
+      summary: Verify lost-passkey SMS fallback and issue a passkey-recovery ticket
+      description: |
+        Consumes the SMS challenge and returns a one-shot recovery ticket usable
+        for replacement passkey enrollment.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [phone, challenge_id, code]
+              properties:
+                phone: { type: string, minLength: 1, maxLength: 32 }
+                challenge_id: { type: string, format: uuid }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Recovery ticket for passkey replacement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/claim:
+    post:
+      summary: Claim a recovery request after 72 hours and reset factors
+      security: []
+      description: |
+        Revokes all devices/refresh sessions, deletes passkeys/TOTP/recovery
+        codes/prekeys/push tokens, drains relay envelopes and returns a
+        registration ticket. The account returns to pending and must enroll new
+        factors and a new device. Invalid/early/expired requests are rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, claim_secret]
+              properties:
+                request_id: { type: string, format: uuid }
+                claim_secret: { type: string, minLength: 16, maxLength: 256 }
+      responses:
+        '200':
+          description: Factor reset accepted; registration ticket returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket]
+                properties:
+                  ticket: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery/requests:
+    get:
+      summary: List pending recovery requests for the authenticated account
+      responses:
+        '200':
+          description: Pending requests (no claim secrets)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [request_id, requested_at, not_before, expires_at]
+                      properties:
+                        request_id: { type: string, format: uuid }
+                        requested_at: { type: string, format: date-time }
+                        not_before: { type: string, format: date-time }
+                        expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/auth/recovery/cancel:
+    post:
+      summary: Cancel a pending recovery from a trusted active device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id]
+              properties:
+                request_id: { type: string, format: uuid }
+      responses:
+        '204': { description: Cancelled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/auth/recovery-codes:
+    post:
+      summary: Store Argon2id hashes of client-generated recovery codes
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, code_hashes]
+              properties:
+                ticket: { type: string }
+                code_hashes:
+                  type: array
+                  minItems: 10
+                  maxItems: 10
+                  items: { type: string }
+      responses:
+        '200': { description: Recovery codes stored as hashes }
+  /v1/registration/complete:
+    post:
+      summary: Complete account + first trusted device registration
+      security: []
+      description: |
+        Requires the full registration ticket, passkey, TOTP and recovery
+        codes. SMS alone is not sufficient. Public identity/prekeys and the
+        device DPoP key are uploaded; no private key is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistrationComplete' }
+      responses:
+        '201':
+          description: Account created; first device trusted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionTokens' }
+        '403': { description: Play Integrity/App Attest attestation required/failed }
+  /v1/auth/webauthn/login/options:
+    post:
+      summary: Start discoverable passkey login
+      security: []
+      description: No username/phone is required in the request; no account enumeration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                device_public_key: { type: string, description: base64url SPKI or JWK public key }
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+  /v1/auth/webauthn/login/verify:
+    post:
+      summary: Verify passkey assertion
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [flow_id, response]
+              properties:
+                flow_id: { type: string, format: uuid }
+                response: { type: object }
+      responses:
+        '200':
+          description: Passkey accepted; TOTP still required
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, suggested_signal_device_id]
+                properties:
+                  ticket: { type: string }
+                  suggested_signal_device_id: { type: integer, minimum: 1, maximum: 127 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/auth/totp/verify:
+    post:
+      summary: Verify mandatory TOTP factor
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ticket, code, device]
+              properties:
+                ticket: { type: string }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+                device: { $ref: '#/components/schemas/DeviceRegistration' }
+      responses:
+        '200': { description: TOTP accepted; device pending approval }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Play Integrity/App Attest attestation required/failed }
+  /v1/auth/token/refresh:
+    post:
+      summary: Rotate refresh token
+      description: |
+        DPoP-bound. A refresh token is single-use; reuse revokes the entire
+        family. Plaintext refresh tokens are never stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+                  description: opaque 256-bit token; sent only over TLS
+      responses:
+        '200':
+          description: Rotated access/refresh pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionTokens' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/auth/logout:
+    post:
+      summary: Revoke current refresh family
+      responses:
+        '204': { description: Logged out }
+  /v1/auth/step-up/options:
+    post:
+      summary: Begin step-up for a sensitive action
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpAction'
+      responses:
+        '200': { $ref: '#/components/responses/WebAuthnOptions' }
+  /v1/auth/step-up/verify:
+    post:
+      summary: Complete step-up (passkey UV + TOTP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/StepUpActionRequest'
+                - type: object
+                  required: [webauthn_response, totp_code]
+                  properties:
+                    webauthn_response: { type: object }
+                    totp_code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Step-up accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [step_up_token, expires_at]
+                properties:
+                  step_up_token: { type: string }
+                  expires_at: { type: string, format: date-time }
+  /v1/devices:
+    get:
+      summary: List devices of the authenticated account
+      responses:
+        '200':
+          description: Devices of the account
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Device' }
+  /v1/devices/register:
+    post:
+      summary: Register a new pending device
+      description: |
+        The device is pending until approved from an already trusted device.
+        It receives no envelopes and no history before approval.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceRegistration' }
+      responses:
+        '201': { description: Device pending approval }
+  /v1/devices/{device_id}/approve:
+    post:
+      summary: Approve a pending device (trusted device + step-up)
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpToken'
+      responses:
+        '200': { description: Device active }
+        '403': { $ref: '#/components/responses/Unauthorized' }
+  /v1/devices/{device_id}/revoke:
+    post:
+      summary: Revoke a device
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpToken'
+      responses:
+        '204': { description: 'Revoked; sessions/prekeys removed. Relay drain is queued transactionally and retried via outbox; TTL <=7 days is fallback.' }
+  /v1/devices/revoke-all:
+    post:
+      summary: Revoke all devices except current (or all after confirmation)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [step_up_token]
+              properties:
+                step_up_token: { type: string }
+                keep_current: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: { type: integer }
+  /v1/devices/{device_id}/identity:
+    get:
+      summary: Fetch a device's account binding and public identity key
+      description: |
+        Public device card used for manual pairing and to authenticate the
+        sender address carried in an opaque client envelope. It never returns
+        prekeys and never consumes a one-time prekey.
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: Active device identity binding
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeviceIdentity' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/devices/resolve:
+    get:
+      summary: Resolve a manual contact by routing id and fetch its bundle
+      description: |
+        Manual pairing only: the caller must already hold the recipient's
+        opaque routing id (e.g. from a QR/invite). No phone, name or contact
+        list is accepted or returned. The one-time prekey is consumed once.
+      parameters:
+        - name: routing_id
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+      responses:
+        '200':
+          description: Resolved device identifiers and prekey bundle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResolvedPreKeyBundle' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/devices/{device_id}/bundle:
+    get:
+      summary: Fetch a prekey bundle for E2EE session establishment
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '200':
+          description: Public prekey bundle; signatures verified by libsignal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreKeyBundle' }
+        '404': { description: No active device/bundle }
+  /v1/devices/{device_id}/keys:
+    post:
+      summary: Upload public prekeys (signed/kyber/one-time)
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                signed_prekeys:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/PublicPreKeyInput' }
+                kyber_prekeys:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/PublicPreKeyInput' }
+                one_time_prekeys:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: '#/components/schemas/PublicPreKeyInput' }
+      responses:
+        '200':
+          description: Public keys accepted (idempotent by key id)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: { type: integer }
+  /v1/push-tokens:
+    post:
+      summary: Register an encrypted push token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [provider, token]
+              properties:
+                provider: { type: string, enum: [fcm, apns] }
+                token: { type: string, maxLength: 4096 }
+      responses:
+        '200': { description: Push token stored encrypted; only generic wake used }
+    delete:
+      summary: Delete the current device's push token (disable notifications)
+      responses:
+        '204': { description: Deleted or absent }
+  /v1/relay/envelopes:
+    post:
+      summary: Upload an opaque E2EE envelope
+      description: |
+        The authenticated device is the sender; the sender is NOT persisted.
+        The body is opaque ciphertext. TTL is clamped 60..604800 seconds and
+        stored as an absolute timestamp. The same body id is idempotent for
+        the same recipient; reusing an id for another recipient is a 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvelopeUpload' }
+      responses:
+        '201':
+          description: Envelope accepted with absolute expiry
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeAccepted' }
+        '200':
+          description: Idempotent repeat of the same envelope
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnvelopeAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: Envelope id collision with another recipient }
+        '413': { description: Ciphertext exceeds 1 MiB }
+        '429': { description: Rate limit or recipient storage quota reached (`recipient_storage_full`) }
+    get:
+      summary: Pull pending envelopes for the authenticated device
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Pending opaque envelopes for the authenticated device
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Envelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/relay/envelopes/{envelope_id}/ack:
+    post:
+      summary: Acknowledge and immediately delete an envelope
+      description: Idempotent; authorization is by the authenticated device routing id.
+      parameters:
+        - name: envelope_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Deleted or already absent }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /v1/relay/ws:
+    get:
+      summary: DPoP-bound WebSocket wake channel (generic signal only)
+      description: |
+        Upgrade request must include Authorization: DPoP <access JWT> and a
+        fresh DPoP proof for GET /v1/relay/ws. The server sends
+        {"type":"connected"} then {"type":"wake"}; no ciphertext, sender,
+        message id or attachment is sent. Clients pull envelopes via
+        /v1/relay/envelopes. Push and periodic pull remain the delivery
+        guarantees. Connections are closed after 9 minutes to force a fresh
+        token.
+      responses:
+        '101': { description: Switching protocols; generic wake only }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/account:
+    delete:
+      summary: Delete account (step-up required)
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpToken'
+      responses:
+        '202': { description: 'Deletion accepted; auth/device/key metadata removed. Relay drain queued transactionally; TTL <=7 days is fallback.' }
+  /v1/account/sessions/revoke-all:
+    post:
+      summary: Revoke all sessions
+      requestBody:
+        $ref: '#/components/requestBodies/StepUpToken'
+      responses:
+        '204': { description: Revoked }
+components:
+  securitySchemes:
+    DPoPAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: '`DPoP <access JWT>`; access token has `cnf.jkt`'
+    DPoPProof:
+      type: apiKey
+      in: header
+      name: DPoP
+      description: 'Fresh ES256 DPoP proof with `htm`, `htu`, `iat`, `jti`, `ath`'
+  parameters:
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  requestBodies:
+    Ticket:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/TicketOnly' }
+    StepUpToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [step_up_token]
+            properties:
+              step_up_token: { type: string }
+    StepUpAction:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/StepUpActionRequest' }
+  responses:
+    BadRequest:
+      description: Invalid request; no internal details
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Authentication failed; uniform error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found or not owned by the authenticated account
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    WebAuthnOptions:
+      description: WebAuthn options/challenge (one-time, 5 min TTL)
+      content:
+        application/json:
+          schema: { type: object }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    TicketOnly:
+      type: object
+      additionalProperties: false
+      required: [ticket]
+      properties:
+        ticket: { type: string }
+    EnvelopeUpload:
+      type: object
+      additionalProperties: false
+      required: [id, recipient_routing_id, ciphertext]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Client-generated idempotency id; random, not a message id
+        recipient_routing_id:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+        ciphertext:
+          type: string
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: base64url opaque libsignal ciphertext; <= 1 MiB decoded
+        ttl_seconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          default: 604800
+    EnvelopeAccepted:
+      type: object
+      required: [envelope_id, created_at, expires_at]
+      properties:
+        envelope_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    Envelope:
+      type: object
+      required: [id, ciphertext, size, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        ciphertext: { type: string, description: base64url opaque ciphertext }
+        size: { type: integer, maximum: 1048576 }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    Device:
+      type: object
+      required: [id, routing_id, signal_device_id, platform, status, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        routing_id: { type: string }
+        signal_device_id: { type: integer, minimum: 1, maximum: 127 }
+        platform: { type: string, enum: [android, ios] }
+        status: { type: string, enum: [pending, active, revoked] }
+        device_name: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: [string, 'null'], format: date-time }
+    DeviceRegistration:
+      type: object
+      additionalProperties: false
+      required: [name, platform, dpopJwk, identityKey, registrationId, signedPreKey, kyberPreKey]
+      properties:
+        name: { type: string, maxLength: 64 }
+        platform: { type: string, enum: [android, ios] }
+        dpopJwk: { type: object, description: Public P-256 JWK only }
+        identityKey: { type: string, description: base64url public identity key }
+        registrationId: { type: integer }
+        signedPreKey: { $ref: '#/components/schemas/DevicePreKey' }
+        kyberPreKey: { $ref: '#/components/schemas/DevicePreKey' }
+        oneTimePreKeys:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/DevicePreKey' }
+        attestationToken:
+          type: string
+          minLength: 20
+          maxLength: 20000
+          description: >-
+            Optional platform attestation; required when the server has
+            attestation configured. Android: Play Integrity token. iOS:
+            App Attest JSON {keyId, attestation}; challenge is the one-time
+            registration/login ticket.
+    DeviceIdentity:
+      type: object
+      required: [account_id, device_uuid, routing_id, signal_device_id, identity_key]
+      properties:
+        account_id: { type: string, format: uuid }
+        device_uuid: { type: string, format: uuid }
+        routing_id: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+        signal_device_id: { type: integer, minimum: 1, maximum: 127 }
+        identity_key: { type: string, description: base64url public identity key }
+    DevicePreKey:
+      type: object
+      additionalProperties: false
+      required: [id, publicKey]
+      properties:
+        id: { type: integer }
+        publicKey: { type: string, description: base64url public prekey }
+        signature: { type: string, description: required for signed/kyber prekeys }
+    PublicPreKeyInput:
+      type: object
+      additionalProperties: false
+      required: [id, publicKey]
+      properties:
+        id: { type: integer }
+        publicKey: { type: string, description: base64url public key }
+        signature: { type: string, description: required for signed/kyber prekeys }
+    ResolvedPreKeyBundle:
+      allOf:
+        - $ref: '#/components/schemas/PreKeyBundle'
+        - type: object
+          required: [account_id, device_uuid, routing_id, devices]
+          properties:
+            account_id: { type: string, format: uuid }
+            device_uuid: { type: string, format: uuid }
+            routing_id: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+            devices:
+              type: array
+              description: Active devices of the same account (recipient fan-out metadata)
+              items:
+                type: object
+                additionalProperties: false
+                required: [device_uuid, routing_id, signal_device_id]
+                properties:
+                  device_uuid: { type: string, format: uuid }
+                  routing_id: { type: string, pattern: '^[A-Za-z0-9_-]{22}$' }
+                  signal_device_id: { type: integer, minimum: 1, maximum: 127 }
+    PreKeyBundle:
+      type: object
+      required: [registration_id, device_id, identity_key, signed_prekey, kyber_prekey]
+      properties:
+        registration_id: { type: integer }
+        device_id: { type: integer, minimum: 1, maximum: 127 }
+        identity_key: { type: string }
+        signed_prekey: { type: object }
+        one_time_prekey: { type: [object, 'null'] }
+        kyber_prekey: { type: object }
+    RegistrationComplete:
+      type: object
+      required: [ticket, device, recovery_confirmed]
+      properties:
+        ticket: { type: string }
+        device: { $ref: '#/components/schemas/DeviceRegistration' }
+        recovery_confirmed: { type: boolean, const: true }
+        account_public_display_name: { type: string, maxLength: 64 }
+    SessionTokens:
+      type: object
+      required: [access_token, refresh_token, expires_in, token_type]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer, maximum: 600, description: seconds }
+        token_type: { type: string, const: DPoP }
+        device_status: { type: string, enum: [pending, active] }
+    StepUpActionRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [device.approve, device.revoke_all, account.delete, totp.reset, recovery.rotate]

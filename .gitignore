@@ -1,0 +1,44 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.key
+
+# Builds
+server/node_modules/
+server/dist/
+server/coverage/
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+ios/build/
+ios/.build/
+ios/DerivedData/
+ios/*.xcodeproj
+ios/TesseraApp/Info.plist
+ios/TesseraApp/TesseraApp.entitlements
+*.apk
+*.aab
+*.ipa
+*.dSYM/
+*.xcarchive/
+
+# Tool caches and temporary data
+.tmp/
+.gradle/
+.idea/
+.vscode/
+*.log
+*.pcap
+*.pcapng
+.DS_Store
+Thumbs.db
