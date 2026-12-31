@@ -476,6 +476,43 @@ describe('auth HTTP API', () => {
     expect(valid.statusCode).toBe(200);
   });
 
+  it('renames a device and lists passkeys over HTTP', async () => {
+    const account = await registerAccount(env, '+14155550146');
+    const auth = contextFromAccessToken(account.tokens.access_token);
+    const devicePath = `/v1/devices/${auth.deviceId}`;
+    const rename = await app.inject({
+      method: 'PATCH',
+      url: devicePath,
+      headers: await accessHeaders(
+        env,
+        account.device,
+        'PATCH',
+        devicePath,
+        account.tokens.access_token,
+      ),
+      payload: { name: 'HTTP Phone' },
+    });
+    expect(rename.statusCode).toBe(200);
+    const devices = await env.service.listDevices(auth);
+    expect(devices[0]?.device_name).toBe('HTTP Phone');
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/v1/account/passkeys',
+      headers: await accessHeaders(
+        env,
+        account.device,
+        'GET',
+        '/v1/account/passkeys',
+        account.tokens.access_token,
+      ),
+    });
+    expect(list.statusCode).toBe(200);
+    const passkeys = list.json().passkeys as Array<{ label: string | null }>;
+    expect(passkeys).toHaveLength(1);
+    expect(passkeys[0]?.label).toBeNull();
+  });
+
   it('resets TOTP over HTTP before accepting the new secret', async () => {
     const account = await registerAccount(env, '+14155550132');
     const { token } = await httpStepUp(env, account, 'totp.reset');

@@ -5,15 +5,17 @@
 обязательные (блокируют релиз) и доказательные (артефакты для security/privacy
 review).
 
-## 10.1 Текущие подтверждённые результаты (2026-12-29)
+## 10.1 Текущие подтверждённые результаты (2026-12-31)
 
-`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 11 test files / 73 tests;
+`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 11 test files / 74 tests;
 +2 optional live PostgreSQL tests (`TEST_DATABASE_URL`: wake bus and
-two-instance relay; 13 files, 75 tests locally, PostgreSQL 18 temporary cluster;
+two-instance relay; 13 files, 76 tests locally, PostgreSQL 18 temporary cluster;
 one-shot attestation replay cache `attestation_replays` (hash-only, 10 min)
 and Play Integrity challenge binding (ticket → nonce) are covered by identity
 and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.md),
 [challenge binding evidence](evidence/2026-12-31-play-integrity-challenge-binding.md));
+device rename/passkey HTTP routes are covered by
+[HTTP route evidence](evidence/2026-12-31-http-device-passkey-routes.md);
 otherwise skipped).
 Android `:core` unit tests: 74 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
 AuthApi/device registration, prekey/resolve/upload/device identity, SMS
