@@ -24,7 +24,7 @@ relay + 401 token refresh, retention, libsignal session store/server-bundle
 conversion, EnvelopeCodec, ChatTransport send/receive/reply + forged header
 rejection, safety-number match/verify and DPoP WebSocket wake over pinned TLS);
 `assembleDebug` успешен.
-Android `:app` (auth/account + 1:1 chat UI + contact QR add/my QR + attachments/FCM push client): **35
+Android `:app` (auth/account + 1:1 chat UI + contact QR add/my QR + attachments/FCM push client): **36
 JVM tests, 0 failures** ([contact QR evidence](evidence/2026-12-31-android-contact-qr.md),
 [safety-number QR evidence](evidence/2026-12-31-android-safety-number-qr.md),
 [full 72h recovery evidence](evidence/2026-12-31-android-full-recovery.md),
@@ -40,7 +40,8 @@ JVM tests, 0 failures** ([contact QR evidence](evidence/2026-12-31-android-conta
 [backup passkey evidence](evidence/2026-12-31-backup-passkey.md),
 [passkey management evidence](evidence/2026-12-31-passkey-management.md),
 [passkey labels evidence](evidence/2026-12-31-passkey-labels.md),
-[support-email report evidence](evidence/2026-12-31-report-abuse-channel.md)) (auth ViewModel initialization/fail-closed, passkey login
+[support-email report evidence](evidence/2026-12-31-report-abuse-channel.md),
+[Android recovery cancel evidence](evidence/2026-12-31-android-recovery-cancel.md)) (auth ViewModel initialization/fail-closed, passkey login
 device-id suggestion, SMS lost-TOTP and lost-passkey recovery state, push sync
 on home/logout, WebAuthn userHandle parsing; ChatViewModel
 refresh/select/add/send/verify/rename/error/reset, attachment send/retry and

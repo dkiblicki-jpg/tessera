@@ -445,6 +445,41 @@ class AuthViewModelTest {
         assertEquals("Passkey renamed.", viewModel.state.value.notice)
     }
 
+    @Test
+    fun cancelsPendingRecoveryRequest() = runTest(dispatcher.scheduler) {
+        val now = Instant.now()
+        val auth = FakeAuthGateway().apply {
+            devices = listOf(device("current", current = true))
+            recoveryRequests = listOf(
+                RecoveryRequest(
+                    requestId = "request-1",
+                    requestedAt = now,
+                    notBefore = now.plusSeconds(72 * 60 * 60),
+                    expiresAt = now.plusSeconds(7 * 24 * 60 * 60),
+                ),
+            )
+        }
+        val viewModel = viewModel(
+            tokens = StoredTokens(
+                "access",
+                "refresh",
+                Instant.now().plusSeconds(600).epochSecond,
+            ),
+            preferences = FakePreferences().apply { save("account-1", 1, "active") },
+            auth = auth,
+        )
+        viewModel.initialize()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.value.home.recoveryRequests.size)
+
+        viewModel.cancelRecovery("request-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("request-1"), auth.cancelledRecoveries)
+        assertTrue(viewModel.state.value.home.recoveryRequests.isEmpty())
+        assertEquals("Recovery request cancelled.", viewModel.state.value.notice)
+    }
+
     private fun viewModel(
         tokens: StoredTokens?,
         preferences: FakePreferences,
@@ -717,8 +752,15 @@ private class FakeAuthGateway : AuthGateway {
         claimRecoveryCalls += 1
         return claimRecoveryTicket
     }
-    override suspend fun cancelRecovery(requestId: String) = error("unused")
-    override suspend fun listRecoveryRequests(): List<RecoveryRequest> = error("unused")
+    var recoveryRequests: List<RecoveryRequest> = emptyList()
+    var cancelledRecoveries: List<String> = emptyList()
+
+    override suspend fun cancelRecovery(requestId: String) {
+        cancelledRecoveries += requestId
+        recoveryRequests = recoveryRequests.filterNot { it.requestId == requestId }
+    }
+
+    override suspend fun listRecoveryRequests(): List<RecoveryRequest> = recoveryRequests
 }
 
 private class FakePasskeyProvider(

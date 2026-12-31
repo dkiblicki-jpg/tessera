@@ -57,6 +57,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.tessera.core.auth.DeviceView
 import com.tessera.core.auth.PasskeyView
+import com.tessera.core.auth.RecoveryRequest
 
 @Composable
 fun TesseraApp(viewModel: AuthViewModel, chatViewModel: ChatViewModel) {
@@ -437,6 +438,7 @@ private fun AccountContent(
     var renameText by remember { mutableStateOf("") }
     var renamePasskeyTarget by remember { mutableStateOf<PasskeyView?>(null) }
     var renamePasskeyText by remember { mutableStateOf("") }
+    var cancelRecoveryTarget by remember { mutableStateOf<RecoveryRequest?>(null) }
     Banner(state, viewModel::dismissError)
     Text("Devices", style = MaterialTheme.typography.titleLarge)
         PrimaryButton("Refresh devices", !state.busy) { viewModel.refreshDevices() }
@@ -486,6 +488,25 @@ private fun AccountContent(
                             ) { Text("Remove") }
                         }
                     }
+                }
+            }
+        }
+        Text("Pending recovery requests", style = MaterialTheme.typography.titleLarge)
+        if (state.home.recoveryRequests.isEmpty()) {
+            Text("No pending recovery requests.")
+        }
+        state.home.recoveryRequests.forEach { request ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Requested: ${request.requestedAt.toString().take(16)}")
+                    Text("Claim allowed after: ${request.notBefore.toString().take(16)}")
+                    Button(
+                        onClick = { cancelRecoveryTarget = request },
+                        enabled = !state.busy,
+                    ) { Text("Cancel recovery") }
                 }
             }
         }
@@ -623,6 +644,22 @@ private fun AccountContent(
             },
             dismissButton = {
                 TextButton(onClick = { renamePasskeyTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+    cancelRecoveryTarget?.let { request ->
+        AlertDialog(
+            onDismissRequest = { cancelRecoveryTarget = null },
+            title = { Text("Cancel recovery request?") },
+            text = { Text("The pending account recovery request will be cancelled. If the request was not initiated by you, also revoke other devices and rotate credentials.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.cancelRecovery(request.requestId)
+                    cancelRecoveryTarget = null
+                }) { Text("Cancel recovery") }
+            },
+            dismissButton = {
+                TextButton(onClick = { cancelRecoveryTarget = null }) { Text("Keep") }
             },
         )
     }

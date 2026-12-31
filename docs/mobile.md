@@ -16,7 +16,7 @@
 > содержит auth/account UI и 1:1 chat UI
 > (registration, login, pending/approve, devices, recovery, step-up; contact
 > book по routing id/QR scan + свой contact QR, chat list/thread, local contact rename, clear local history, local block, device rename, WS wake, schema v6, SMS lost-TOTP and
-> lost-passkey fallback; 35 JVM тестов (ChatViewModel через fake ChatBackend;
+> lost-passkey fallback; 36 JVM тестов (ChatViewModel через fake ChatBackend;
 > attachment send/retry/decrypt core);
 > AuthViewModel push sync/logout);
 > chat UI проверен Compose UI test с fake ChatBackend (API37 observed); real backend не

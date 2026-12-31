@@ -2,7 +2,7 @@
 
 Статус: **реализованы библиотечный core, auth/account UI и 1:1 chat UI**, но
 это не законченный мессенджер. App покрывает registration, login, passkey/TOTP
-onboarding, recovery, pending/approve, devices, step-up, recovery-code rotation, contact book по
+onboarding, recovery, pending recovery cancel, pending/approve, devices, step-up, recovery-code rotation, contact book по
 routing id/QR scan + свой contact QR, local contact rename, local chat/contact removal, clear local history, local block, support-email report link, TOTP reset, backup passkey, passkey list/remove/rename, device rename, chat list/thread с polling, attachments (4 MiB, Signal chunks),
 DPoP WebSocket wake и FCM push client (token registration, WorkManager wake
 pull, local generic notification); **contact discovery отсутствует; вложения
@@ -40,9 +40,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
   ack/drop before decryption, safety-number
   match/verify, DPoP WebSocket wake over pinned TLS). Отчёт:
   [chat-core transport evidence](../docs/evidence/2026-12-30-android-chat-core.md).
-- `:app:testDebugUnitTest`: **35 tests, 6 files, 0 failures** (ViewModel
+- `:app:testDebugUnitTest`: **36 tests, 6 files, 0 failures** (ViewModel
   initialization/fail-closed, passkey login device-id suggestion, SMS
-  lost-TOTP/lost-passkey recovery state, full 72h recovery, recovery-code rotation, TOTP reset, backup passkey, passkey list/remove/rename, device rename, push sync on home/logout, WebAuthn
+  lost-TOTP/lost-passkey recovery state, full 72h recovery, pending recovery cancel, recovery-code rotation, TOTP reset, backup passkey, passkey list/remove/rename, device rename, push sync on home/logout, WebAuthn
   userHandle parsing, contact QR payload/parser, Play Integrity nonce vector, and ChatViewModel
   send/attachment/retry/self-sync peer, contact rename, local chat deletion, clear history, contact removal and local block against a fake ChatBackend). Отчёт:
   [app auth UI evidence](../docs/evidence/2026-12-30-android-auth-app.md),
@@ -325,7 +325,7 @@ android/
     src/main/kotlin/com/tessera/app/
       MainActivity, TesseraApp, AuthViewModel, ChatViewModel,
       ChatScreens, PasskeyProvider, AuthGateway, DeviceProvisioner, AppConfig
-    src/test/                35 JVM tests (ViewModel/ChatViewModel/WebAuthn/ContactQR/PlayIntegrity/ReportAbuse)
+    src/test/                36 JVM tests (ViewModel/ChatViewModel/WebAuthn/ContactQR/PlayIntegrity/ReportAbuse)
 ```
 
 ## Требования и сборка

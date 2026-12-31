@@ -10,6 +10,7 @@ import com.tessera.core.auth.DeviceView
 import com.tessera.core.auth.PasskeyView
 import com.tessera.core.auth.PendingRecoveryRequest
 import com.tessera.core.auth.RecoveryCodes
+import com.tessera.core.auth.RecoveryRequest
 import com.tessera.core.auth.RecoveryRequestStore
 import com.tessera.core.auth.TotpGenerator
 import com.tessera.core.storage.HardwareKeyUnavailableException
@@ -82,6 +83,7 @@ data class RecoveryUiState(
 data class HomeUiState(
     val devices: List<DeviceView> = emptyList(),
     val passkeys: List<PasskeyView> = emptyList(),
+    val recoveryRequests: List<RecoveryRequest> = emptyList(),
 )
 
 data class StepUpPrompt(
@@ -704,11 +706,16 @@ class AuthViewModel(
         runOperation {
             val list = withContext(ioDispatcher) { auth.listDevices() }
             val passkeys = withContext(ioDispatcher) { auth.listPasskeys() }
+            val recoveryRequests = withContext(ioDispatcher) { auth.listRecoveryRequests() }
             list.firstOrNull { it.current }?.let { current ->
                 preferences.saveDeviceIdentity(current.id, current.routingId)
             }
             _state.value = _state.value.copy(
-                home = HomeUiState(devices = list, passkeys = passkeys),
+                home = HomeUiState(
+                    devices = list,
+                    passkeys = passkeys,
+                    recoveryRequests = recoveryRequests,
+                ),
             )
         }
     }
@@ -725,6 +732,17 @@ class AuthViewModel(
             _state.value = _state.value.copy(
                 home = _state.value.home.copy(devices = list),
                 notice = "Device renamed.",
+            )
+        }
+    }
+
+    fun cancelRecovery(requestId: String) {
+        runOperation {
+            withContext(ioDispatcher) { auth.cancelRecovery(requestId) }
+            val requests = withContext(ioDispatcher) { auth.listRecoveryRequests() }
+            _state.value = _state.value.copy(
+                home = _state.value.home.copy(recoveryRequests = requests),
+                notice = "Recovery request cancelled.",
             )
         }
     }
@@ -830,8 +848,13 @@ class AuthViewModel(
             )
             val devices = withContext(ioDispatcher) { auth.listDevices() }
             val passkeys = withContext(ioDispatcher) { auth.listPasskeys() }
+            val recoveryRequests = withContext(ioDispatcher) { auth.listRecoveryRequests() }
             _state.value = _state.value.copy(
-                home = HomeUiState(devices = devices, passkeys = passkeys),
+                home = HomeUiState(
+                    devices = devices,
+                    passkeys = passkeys,
+                    recoveryRequests = recoveryRequests,
+                ),
             )
         }
     }
