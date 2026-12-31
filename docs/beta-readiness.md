@@ -43,7 +43,8 @@ for beta; they are v1.1, not beta blockers.
   components); CI Syft SBOM remains unobserved.
 - Drafts prepared (not approved): [privacy policy](privacy-policy-draft.md),
   [Data Safety/App Privacy mapping](data-safety.md),
-  [AGPL options memo](agpl-decision.md), [audit readiness pack](audit-readiness.md).
+  [AGPL options memo](agpl-decision.md), [audit readiness pack](audit-readiness.md),
+  [beta test plan](beta-test-plan.md), [store readiness checklist](store-readiness.md).
 - Build outputs are unsigned; no production signing material is present.
 
 ## 3. What cannot be closed from this environment

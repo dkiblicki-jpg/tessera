@@ -21,6 +21,8 @@
 | [data-safety.md](data-safety.md) | Черновик Data Safety/App Privacy mapping |
 | [agpl-decision.md](agpl-decision.md) | Варианты решения AGPL/libsignal (decision pending) |
 | [audit-readiness.md](audit-readiness.md) | Пакет для внешних аудитов |
+| [beta-test-plan.md](beta-test-plan.md) | План internal dogfood/closed beta и exit criteria |
+| [store-readiness.md](store-readiness.md) | Чеклист Google Play/App Store/TestFlight |
 
 Корневой [README](../README.md) содержит честную матрицу готовности.
 `openapi.yaml` — контракт API. Реализованы relay core, auth-core
