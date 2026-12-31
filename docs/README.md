@@ -30,13 +30,13 @@ device identity card,
 DPoP WebSocket wake, Play Integrity + App Attest server verifiers and Android/iOS providers (not E2E/credentials), Postgres LISTEN/NOTIFY wake bus (two-instance live relay tested), relay per-device rate
 limits, 2-code/72h recovery reset, lost-passkey/lost-TOTP recovery, SMS
 fallback for lost TOTP (after passkey) and lost passkey (after TOTP)), Android
-`:core` (74 unit + 10 instrumentation, API37 schema v6) + `:app` auth/account + 1:1 chat UI + contact QR add/my QR + safety-number QR + key-change warning + recovery-code rotation + TOTP reset + backup passkey + passkey list/remove/rename + device rename + local chat/contact removal + clear local history + local block + Play Integrity nonce binding + attachments/FCM push client (34 unit,
+`:core` (74 unit + 10 instrumentation, API37 schema v6) + `:app` auth/account + 1:1 chat UI + contact QR add/my QR + safety-number QR + key-change warning + recovery-code rotation + TOTP reset + backup passkey + passkey list/remove/rename + device rename + local chat/contact removal + clear local history + local block + support-email report link + Play Integrity nonce binding + attachments/FCM push client (35 unit,
 assembleDebug; passkey/HTTPS/backend не E2E) и iOS `TesseraCore` source (50
 тестов; TesseraSession bootstrap/reopen, LocalContacts/conversation summaries,
 AuthClient+recovery+push-token,
 PasskeyCeremony, APNs PushNotificationCoordinator, text/attachment
 ChatTransport with per-device copies/retry, DPoP WebSocket wake,
 Android-compatible AttachmentCipher, Argon2id/TOTP, App Attest provider;
-XcodeGen app target и 6 app unit-тестов; macOS CI jobs добавлены, результат не
+XcodeGen app target и 7 app unit-тестов; macOS CI jobs добавлены, результат не
 наблюдался).
 Edge WAF (IaC-модуль добавлен, не развёрнут), Android attachment/multi-device E2E, production FCM/APNs E2E, iOS CI/signed app result пока нет; XcodeGen app/UI добавлены как unsigned simulator target.

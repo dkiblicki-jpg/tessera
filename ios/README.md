@@ -8,7 +8,7 @@
 
 CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 16.2,
 iPhone 16 Simulator, `xcodebuild test` для Swift package) и `ios-app-build`
-(XcodeGen → `TesseraApp.xcodeproj`, 6 app unit-тестов, unsigned simulator test).
+(XcodeGen → `TesseraApp.xcodeproj`, 7 app unit-тестов, unsigned simulator test).
 Оба добавлены, но ещё не наблюдались; см. [iOS CI evidence](../docs/evidence/2026-12-30-ios-ci.md).
 
 Swift Package `TesseraCore` содержит ядро клиента, auth-core, chat/attachment
@@ -54,7 +54,7 @@ ios/
 ├── README.md
 ├── TesseraApp/
 │   ├── AddContactView.swift            manual routing id + QR scan/my QR
-│   ├── AppConfig.swift                 AUTH URL/two SPKI pins/device name from Info.plist
+│   ├── AppConfig.swift                 AUTH URL/two SPKI pins/device name/support email from Info.plist
 │   ├── AppDelegate.swift               APNs device-token forwarding
 │   ├── AppModel.swift                  session/push/wake/chat state
 │   ├── AuthView.swift                  SMS/passkey/TOTP/recovery + login
@@ -71,6 +71,7 @@ ios/
 │   ├── SettingsView.swift              devices/approve/revoke/recovery cancel/sign out
 │   ├── AddPasskeySheet.swift           backup passkey via step-up + PasskeyCeremony
 │   ├── RemovePasskeySheet.swift        remove a passkey after step-up
+│   ├── ReportAbuse.swift               prefilled support mailto (no automatic content)
 │   ├── StepUpSheet.swift               passkey+TOTP step-up for device actions
 │   └── TesseraApp.swift                SwiftUI app entry
 ├── TesseraAppTests/
@@ -288,7 +289,7 @@ ios/
   persist in Keychain across app restarts), conversations/contacts/new chat,
   add contact by routing id or QR (and own contact QR), chat
   text/attachment send, local contact rename, local chat deletion, contact
-  removal, local block/unblock and safety number from the chat menu, per-chat safety number display/QR and local
+  removal, local block/unblock, support-email report link and safety number from the chat menu, per-chat safety number display/QR and local
   verification (also accepts a pending identity-key change after verification),
   settings (devices, rename, approve pending/revoke with passkey+TOTP step-up,
   revoke all other devices, add backup passkey, list/remove/rename passkeys, rotate recovery codes, reset
@@ -300,9 +301,10 @@ ios/
   `AppDelegate` forwards APNs device-token callbacks; `ChatView` receives on
   appear and after notification/wake.
 - Production prerequisites not in the tree: AUTH base URL and two SPKI pins in
-  `Info.plist`, associated-domain entitlement matching `rpId`, App Attest
+  `Info.plist`, optional `TesseraSupportEmail` (enables the Report abuse mailto),
+  associated-domain entitlement matching `rpId`, App Attest
   entitlement, signing profile/team, APNs key and App Store metadata.
-- CI `ios-app-build` generates the Xcode project, builds and runs 6 app unit
+- CI `ios-app-build` generates the Xcode project, builds and runs 7 app unit
   tests on the unsigned simulator; result is unobserved. No UI test, no device
   run, no TestFlight/signing.
 

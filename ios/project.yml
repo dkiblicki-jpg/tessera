@@ -29,6 +29,7 @@ targets:
         TesseraAuthBaseURL: ""
         TesseraTLSPins: ""
         TesseraDeviceName: "Tessera iOS"
+        TesseraSupportEmail: ""
         ITSAppUsesNonExemptEncryption: true
     entitlements:
       path: TesseraApp/TesseraApp.entitlements

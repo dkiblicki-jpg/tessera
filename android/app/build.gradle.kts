@@ -48,6 +48,7 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "AUTH_BASE_URL", buildConfigString(configValue("AUTH_BASE_URL")))
+        buildConfigField("String", "SUPPORT_EMAIL", buildConfigString(configValue("SUPPORT_EMAIL")))
         buildConfigField("String", "AUTH_TLS_PINS", buildConfigString(configValue("AUTH_TLS_PINS")))
         buildConfigField("String", "FCM_PROJECT_ID", buildConfigString(configValue("FCM_PROJECT_ID")))
         buildConfigField("String", "FCM_APPLICATION_ID", buildConfigString(configValue("FCM_APPLICATION_ID")))

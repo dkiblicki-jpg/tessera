@@ -71,7 +71,7 @@ unverified.
 - No key transparency (TOFU first contact) — `DEV-006`.
 - X25519 keys are hardware-wrapped, not non-exportable — `DEV-003`.
 - No sealed sender; server sees IP/time/size and transit sender — `DEV-008`.
-- No server moderation/report channel — `DEV-010`.
+- No server moderation/report intake; only a support-email report link — `DEV-010`.
 - Push is best-effort/generic — `DEV-005`.
 - Relay has no backup; lost envelopes are retried by sender — `DEV-007`.
 - Local deletion timing is OS-bounded — `DEV-004`.

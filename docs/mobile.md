@@ -16,7 +16,7 @@
 > содержит auth/account UI и 1:1 chat UI
 > (registration, login, pending/approve, devices, recovery, step-up; contact
 > book по routing id/QR scan + свой contact QR, chat list/thread, local contact rename, clear local history, local block, device rename, WS wake, schema v6, SMS lost-TOTP and
-> lost-passkey fallback; 34 JVM теста (ChatViewModel через fake ChatBackend;
+> lost-passkey fallback; 35 JVM тестов (ChatViewModel через fake ChatBackend;
 > attachment send/retry/decrypt core);
 > AuthViewModel push sync/logout);
 > chat UI проверен Compose UI test с fake ChatBackend (API37 observed); real backend не
@@ -35,7 +35,7 @@
 > реализованный объём.
 > iOS `TesseraCore` source: libsignal 0.110.0, SQLCipher 4.22, Secure Enclave,
 > DPoP, relay client, DPoP WebSocket wake, retention, app attestation, TesseraSession bootstrap/reopen, LocalContacts and conversation summaries, auth core (SMS/passkey/TOTP/refresh/devices/recovery/push-token), PasskeyCeremony (ASAuthorization), APNs PushNotificationCoordinator, text/attachment chat transport (fan-out/self-sync/receipts/per-device copies/retry), Android-compatible AttachmentCipher; 50 тестов написаны, macOS CI job `ios-core-build`
-> добавлен, но результат не наблюдался (нет Xcode в окружении). iOS XcodeGen app target/SwiftUI auth+chat/settings/recovery UI, contact QR add/my QR, local contact rename, local chat deletion, local contact removal, clear local history, local block, TOTP reset, device rename, local safety-number/QR verification, new-device approval gate, passkey+TOTP step-up и account deletion добавлены с 6 app unit-тестами как unsigned simulator tests; signed app/TestFlight/device tests, associated-domain provisioning, recovery E2E, account deletion E2E, thumbnails/AV и WS lifecycle не подтверждены. Не считать
+> добавлен, но результат не наблюдался (нет Xcode в окружении). iOS XcodeGen app target/SwiftUI auth+chat/settings/recovery UI, contact QR add/my QR, local contact rename, local chat deletion, local contact removal, clear local history, local block, support-email report link, TOTP reset, device rename, local safety-number/QR verification, new-device approval gate, passkey+TOTP step-up и account deletion добавлены с 7 app unit-тестами как unsigned simulator tests; signed app/TestFlight/device tests, associated-domain provisioning, recovery E2E, account deletion E2E, thumbnails/AV и WS lifecycle не подтверждены. Не считать
 > мобильный клиент production-ready; см. `android/README.md`,
 > `ios/README.md` и `DEV-011`/`DEV-016`.
 
@@ -218,7 +218,7 @@ authenticator; fallback SMS не должен обходить TOTP/passkey.
   Argon2id/App Attest, PasskeyCeremony, PushNotificationCoordinator,
   text/attachment ChatTransport with per-device copies/retry, RelayWakeClient и
   Android-compatible AttachmentCipher есть. Добавлены XcodeGen app target
-  `ios/TesseraApp`, 6 app unit-тестов и SwiftUI auth/recovery/chat/settings UI
+  `ios/TesseraApp`, 7 app unit-тестов и SwiftUI auth/recovery/chat/settings UI
   with local safety-number/QR verification; signed
   app/TestFlight/device tests, associated-domain entitlement, recovery E2E,
   WebSocket lifecycle, thumbnails/AV и group/MLS отсутствуют.

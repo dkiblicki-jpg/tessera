@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var recoveryRequests: [RecoveryRequest] = []
     @Published private(set) var currentDevice: DeviceView?
     @Published private(set) var passkeys: [PasskeyView] = []
+    @Published private(set) var supportEmail = ""
     @Published var error: String?
     @Published var busy = false
 
@@ -50,6 +51,7 @@ final class AppModel: ObservableObject {
                 backgroundTaskIdentifier: config.backgroundTaskIdentifier
             )
             self.session = session
+            supportEmail = config.supportEmail
             try session.bootstrap()
             if try await session.resume() {
                 try await activate()

@@ -3,7 +3,7 @@
 Статус: **реализованы библиотечный core, auth/account UI и 1:1 chat UI**, но
 это не законченный мессенджер. App покрывает registration, login, passkey/TOTP
 onboarding, recovery, pending/approve, devices, step-up, recovery-code rotation, contact book по
-routing id/QR scan + свой contact QR, local contact rename, local chat/contact removal, clear local history, local block, TOTP reset, backup passkey, passkey list/remove/rename, device rename, chat list/thread с polling, attachments (4 MiB, Signal chunks),
+routing id/QR scan + свой contact QR, local contact rename, local chat/contact removal, clear local history, local block, support-email report link, TOTP reset, backup passkey, passkey list/remove/rename, device rename, chat list/thread с polling, attachments (4 MiB, Signal chunks),
 DPoP WebSocket wake и FCM push client (token registration, WorkManager wake
 pull, local generic notification); **contact discovery отсутствует; вложения
 4 MiB с recipient fan-out, attachment self-device sync и per-device retry
@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
   ack/drop before decryption, safety-number
   match/verify, DPoP WebSocket wake over pinned TLS). Отчёт:
   [chat-core transport evidence](../docs/evidence/2026-12-30-android-chat-core.md).
-- `:app:testDebugUnitTest`: **34 tests, 5 files, 0 failures** (ViewModel
+- `:app:testDebugUnitTest`: **35 tests, 6 files, 0 failures** (ViewModel
   initialization/fail-closed, passkey login device-id suggestion, SMS
   lost-TOTP/lost-passkey recovery state, full 72h recovery, recovery-code rotation, TOTP reset, backup passkey, passkey list/remove/rename, device rename, push sync on home/logout, WebAuthn
   userHandle parsing, contact QR payload/parser, Play Integrity nonce vector, and ChatViewModel
@@ -259,6 +259,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
   (`FCM_PROJECT_ID`, `FCM_APPLICATION_ID`, `FCM_API_KEY`, `FCM_SENDER_ID`);
   no `google-services.json` or server secret is checked in. Missing values
   disable push while WS/polling continue.
+- `SUPPORT_EMAIL` is a public build-time value. When non-empty, the chat menu
+  shows **Report abuse**, which opens a prefilled `mailto:` with the contact
+  routing id/app version and no automatic message content; empty hides it.
 - `PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER` is a public build-time value for
   `PlayIntegrityAttestation`; empty/zero returns no token (dev only) and the
   server with attestation enabled rejects that request. The token request uses
@@ -322,7 +325,7 @@ android/
     src/main/kotlin/com/tessera/app/
       MainActivity, TesseraApp, AuthViewModel, ChatViewModel,
       ChatScreens, PasskeyProvider, AuthGateway, DeviceProvisioner, AppConfig
-    src/test/                34 JVM tests (ViewModel/ChatViewModel/WebAuthn/ContactQR/PlayIntegrity)
+    src/test/                35 JVM tests (ViewModel/ChatViewModel/WebAuthn/ContactQR/PlayIntegrity/ReportAbuse)
 ```
 
 ## Требования и сборка

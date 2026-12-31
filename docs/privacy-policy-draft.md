@@ -117,6 +117,10 @@ you refuse it, you may not be able to use Tessera.
 
 ## 5. Sharing and subprocessors
 
+If you use the in-app **Report abuse** action, it opens your own email client
+with the contact routing ID and app version; no message content is attached
+automatically. We receive only the e-mail you choose to send.
+
 We do not sell personal data and do not share it for advertising. We use
 service providers for cloud hosting, databases, KMS/HSM, SMS and push delivery,
 and app distribution. They receive only the data needed for their function:

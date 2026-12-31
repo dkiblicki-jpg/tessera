@@ -13,20 +13,22 @@ Added:
   - HTTP/missing URL rejection;
   - pin count/malformed pin rejection.
 - `AppConfig.fromBundle()` now delegates to testable `parse(info:)`.
+- `ReportAbuseTests` (1): prefilled `mailto:` includes routing id/version and
+  no automatic message content.
 - iOS `AddContactView` now accepts the same optional local display name as
   Android, and passes it to `LocalContacts.upsert`.
 
 CI:
 
 - `ios-app-build` now runs `xcodebuild ... test` instead of `build`, covering
-  the app target and 6 app unit tests.
+  the app target and 7 app unit tests (ReportAbuse added 2026-12-31).
 - Result is still unobserved.
 
 Limitations:
 
 - No local Xcode; the app/test target builds and tests were not run here.
 - No UI tests, no simulator UI/device tests, no signed app/TestFlight.
-- App tests cover only ContactQR/AppConfig; AppModel, views, recovery,
+- App tests cover ContactQR/AppConfig/ReportAbuse; AppModel, views, recovery,
   passkey/step-up/account-deletion and QR scanner are untested.
 - The unit-test host launches `TesseraApp`; its Info.plist has empty AUTH
   configuration, so the host must not require network/auth for unit tests.

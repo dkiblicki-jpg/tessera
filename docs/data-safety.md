@@ -86,9 +86,9 @@ Open questions:
   content E2E; legal review required
 - Permission rationale: camera (QR scan), notifications (generic push),
   photos/files (user attachment selection); no contacts/location
-- Content rating/UGC treatment: block is implemented; report channel is still
-  missing (`DEV-010`), so store submission is not ready without a product/legal
-  decision.
+- Content rating/UGC treatment: block is implemented and a support-email report
+  link is available; server-side report intake and moderation remain absent
+  (`DEV-010`), so store submission still needs a product/legal decision.
 
 ## 4. Known gaps that must not be hidden in the labels
 
@@ -97,4 +97,5 @@ Open questions:
 - Push is generic but the provider sees a wake-up event.
 - Recovery warnings depend on SMS and trusted-device UI; an additional channel
   is not implemented (`DEV-019`).
-- No server-side content moderation; report channel absent (`DEV-010`).
+- No server-side content moderation and no structured report intake; only a
+  support-email report link exists (`DEV-010`).

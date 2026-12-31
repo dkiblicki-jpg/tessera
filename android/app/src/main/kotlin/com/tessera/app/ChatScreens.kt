@@ -1,7 +1,10 @@
 package com.tessera.app
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -274,6 +277,12 @@ fun ChatThreadScreen(chatViewModel: ChatViewModel, state: ChatUiState) {
                 onClick = { chatViewModel.setBlocked(contact, !state.blocked) },
                 enabled = !state.busy,
             ) { Text(if (state.blocked) "Unblock" else "Block") }
+            if (BuildConfig.SUPPORT_EMAIL.isNotBlank()) {
+                TextButton(
+                    onClick = { reportAbuse(context, contact) },
+                    enabled = !state.busy,
+                ) { Text("Report abuse") }
+            }
         }
         Text(contactLabel(contact), style = MaterialTheme.typography.headlineSmall)
         Text(
@@ -524,6 +533,27 @@ private fun readAttachment(
         }
     }
     return Triple(name, mimeType, output.toByteArray())
+}
+
+private fun reportAbuse(context: Context, contact: LocalContact) {
+    val email = BuildConfig.SUPPORT_EMAIL.trim()
+    if (email.isEmpty()) {
+        Toast.makeText(context, "Support email is not configured.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val uri = Uri.parse(
+        ReportAbuse.mailto(
+            supportEmail = email,
+            routingId = contact.routingId,
+            appVersion = BuildConfig.VERSION_NAME,
+            platform = "android",
+        ),
+    )
+    try {
+        context.startActivity(Intent(Intent.ACTION_SENDTO, uri))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "No email app is available.", Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun contactLabel(contact: LocalContact): String =

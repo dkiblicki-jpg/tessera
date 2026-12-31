@@ -1,5 +1,6 @@
 import SwiftUI
 import TesseraCore
+import UIKit
 import UniformTypeIdentifiers
 
 struct ChatView: View {
@@ -14,6 +15,7 @@ struct ChatView: View {
     @State private var renameText = ""
     @State private var showDeleteConversation = false
     @State private var showRemoveContact = false
+    @State private var showReport = false
 
     private var current: LocalContact {
         app.contacts.first(where: { $0.accountId == contact.accountId }) ?? contact
@@ -86,6 +88,11 @@ struct ChatView: View {
                     Button(blocked ? "Unblock contact" : "Block contact") {
                         Task { await app.setBlocked(contact: current, blocked: !blocked) }
                     }
+                    if !app.supportEmail.isEmpty {
+                        Button("Report abuse") {
+                            showReport = true
+                        }
+                    }
                     Button("Delete local chat", role: .destructive) {
                         showDeleteConversation = true
                     }
@@ -133,6 +140,21 @@ struct ChatView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes the local contact and deletes the retained local chat (messages and attachment ciphertext) on this device. It is not sent to the server. The contact can be re-added by routing id or QR.")
+        }
+        .alert("Report abuse?", isPresented: $showReport) {
+            Button("Email support") {
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+                if let url = ReportAbuse.mailtoURL(
+                    supportEmail: app.supportEmail,
+                    routingID: current.routingId,
+                    appVersion: version
+                ) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This opens your email app with the contact routing id and app version. Message content is not attached automatically; include only what you choose to share.")
         }
         .task { await app.receive() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data]) { result in

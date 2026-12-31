@@ -24,7 +24,7 @@ relay + 401 token refresh, retention, libsignal session store/server-bundle
 conversion, EnvelopeCodec, ChatTransport send/receive/reply + forged header
 rejection, safety-number match/verify and DPoP WebSocket wake over pinned TLS);
 `assembleDebug` успешен.
-Android `:app` (auth/account + 1:1 chat UI + contact QR add/my QR + attachments/FCM push client): **34
+Android `:app` (auth/account + 1:1 chat UI + contact QR add/my QR + attachments/FCM push client): **35
 JVM tests, 0 failures** ([contact QR evidence](evidence/2026-12-31-android-contact-qr.md),
 [safety-number QR evidence](evidence/2026-12-31-android-safety-number-qr.md),
 [full 72h recovery evidence](evidence/2026-12-31-android-full-recovery.md),
@@ -39,7 +39,8 @@ JVM tests, 0 failures** ([contact QR evidence](evidence/2026-12-31-android-conta
 [device rename evidence](evidence/2026-12-31-device-rename.md),
 [backup passkey evidence](evidence/2026-12-31-backup-passkey.md),
 [passkey management evidence](evidence/2026-12-31-passkey-management.md),
-[passkey labels evidence](evidence/2026-12-31-passkey-labels.md)) (auth ViewModel initialization/fail-closed, passkey login
+[passkey labels evidence](evidence/2026-12-31-passkey-labels.md),
+[support-email report evidence](evidence/2026-12-31-report-abuse-channel.md)) (auth ViewModel initialization/fail-closed, passkey login
 device-id suggestion, SMS lost-TOTP and lost-passkey recovery state, push sync
 on home/logout, WebAuthn userHandle parsing; ChatViewModel
 refresh/select/add/send/verify/rename/error/reset, attachment send/retry and
@@ -97,7 +98,7 @@ libsignal/RelayClient/wake/auth client+recovery+push-token/passkey ceremony/
 APNs coordinator/TOTP/Argon2id/chat transport + attachment send/receive + Node
 AES-GCM attachment vector; TesseraSession bootstrap/reopen; LocalContacts and
 conversation summaries; local block; deleteConversation; recovery rotation/TOTP
-reset client) + App Attest provider; iOS app target: **6 app unit
+reset client) + App Attest provider; iOS app target: **7 app unit
 tests** (ContactQR payload/parse/manual input, AppConfig URL/pins/device name);
 macOS CI jobs `ios-core-build` (package tests) и `ios-app-build` (XcodeGen
 SwiftUI app + app unit tests, unsigned simulator) добавлены, но **результат ещё

@@ -16,6 +16,7 @@ struct AppConfig: Sendable {
     let authBaseURL: URL
     let pins: [String]
     let deviceName: String
+    let supportEmail: String
     let keychainService = "com.tessera.app"
     let backgroundTaskIdentifier = "com.tessera.app.refresh"
     let applicationSupportDirectory: URL
@@ -46,6 +47,11 @@ struct AppConfig: Sendable {
         guard !deviceName.isEmpty, deviceName.count <= 64 else {
             throw AppConfigError.invalid("TesseraDeviceName must be 1..64 characters")
         }
+        let supportEmail = ((info["TesseraSupportEmail"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !supportEmail.isEmpty && !supportEmail.contains("@") {
+            throw AppConfigError.invalid("TesseraSupportEmail must be a valid e-mail address")
+        }
         let support = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
@@ -58,6 +64,7 @@ struct AppConfig: Sendable {
             authBaseURL: baseURL,
             pins: pins,
             deviceName: deviceName,
+            supportEmail: supportEmail,
             applicationSupportDirectory: support
         )
     }

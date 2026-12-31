@@ -231,8 +231,10 @@ reputation (no message content), block/report with local evidence. Reports shoul
 not automatically upload content; user can choose to attach E2EE? Report
 abuse requires content visibility, conflicts with E2EE. Product decision:
 local block is implemented (blocked sender envelopes are dropped and acked
-before decryption); no report/moderation channel in v1.0; server sees only
-envelope volume. This is a documented trade-off (DEV-010).
+before decryption); a user-initiated support-email report link exists but does
+not attach content automatically; server-side report intake/moderation remains
+absent; server sees only envelope volume. This is a documented trade-off
+(DEV-010).
 **Residual:** spam at scale via many accounts/SMS; costs, provider limits.
 
 ### T-09. Legal requests
