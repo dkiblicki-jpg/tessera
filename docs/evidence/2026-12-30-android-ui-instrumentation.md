@@ -14,8 +14,11 @@ Result:
 
 - core instrumentation: **7 tests, 0 failures** on API 37;
 - app Compose UI test APK builds and installs;
-- on API 37 the app UI test is skipped by
-  `@SdkSuppress(maxSdkVersion = 35)` (`OK (0 tests)`);
+- at the time of this run, on API 37 the app UI test was skipped by
+  `@SdkSuppress(maxSdkVersion = 35)` (`OK (0 tests)`) due to Espresso 3.5.0's
+  API-37 incompatibility; this was later fixed with Espresso 3.7.0 and the test
+  is now observed on API 37 (see
+  [UI test observed](2026-12-31-android-ui-instrumentation-observed.md));
 - CI job `android-instrumentation` targets API 35 and runs
   `:core:connectedDebugAndroidTest :app:connectedDebugAndroidTest`;
   the API-35 GitHub run has not been observed yet.
@@ -33,6 +36,6 @@ Build note:
 - The Compose test host requires `javax.inject` on this AGP/test-runner
   combination; it is added as `debugImplementation` + `androidTestImplementation`.
   It is never shipped in the release AAB.
-- Espresso 3.6.1 used by the 2024.12 Compose BOM crashes on API 37 with
-  `InputManager.getInstance` removed, hence the API-35 gate. Upgrading the
-  test stack (compileSdk 36/API 36) is a separate change.
+- Espresso 3.5.0 used by the 2024.12 Compose BOM crashed on API 37 with
+  `InputManager.getInstance` removed, hence the original API-35 gate. This was
+  fixed on 2026-12-31 by pinning Espresso 3.7.0; see the new evidence.

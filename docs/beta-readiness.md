@@ -29,8 +29,8 @@ for beta; they are v1.1, not beta blockers.
   migrations 001–006; passkey/recovery/device/label management; attestation
   replay cache and challenge binding; no relay envelope backup.
 - Android: core + app; 74 core and 34 app JVM tests; 10 core instrumentation
-  tests observed on API37; release AAB/APK built; CycloneDX SBOM (169
-  components).
+  tests + 1 app Compose UI test observed on API37; release AAB/APK built;
+  CycloneDX SBOM (169 components).
 - iOS: 50 core and 6 app tests written, not compiled (no Xcode).
 - Local git repository initialized and initial snapshot committed
   (`6529eb6`); remote is not configured.

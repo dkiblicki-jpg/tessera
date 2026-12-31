@@ -4,7 +4,7 @@
 > module: libsignal 0.86.5, SQLCipher 4.17, Android Keystore (StrongBox при
 > наличии), DPoP, relay client, 7-day retention, safety numbers/QR; 74 unit
 > tests и 10 core instrumentation-тестов на API 37 emulator (schema v6, deleteConversation/localBlocks/purgeAll) наблюдались, плюс 1
-> Compose UI test (API≤35) (SQLCipher
+> Compose UI test (API37 observed) (SQLCipher
 > at-rest; Keystore fail-closed, StrongBox физически не проверен). Auth API
 > client (`TesseraAuthClient`, passkey JSON exchange, TOTP/Argon2 utilities)
 > реализован и покрыт JVM-тестами; добавлены public prekey bundle/resolve/
@@ -19,7 +19,7 @@
 > lost-passkey fallback; 34 JVM теста (ChatViewModel через fake ChatBackend;
 > attachment send/retry/decrypt core);
 > AuthViewModel push sync/logout);
-> chat UI проверен Compose UI test с fake ChatBackend (API≤35); real backend не
+> chat UI проверен Compose UI test с fake ChatBackend (API37 observed); real backend не
 > проверен); passkey/Credential Manager, HTTPS pins и
 > реальный backend не проверялись E2E. **Text messages fan-out по active devices
 > и self-device text sync реализованы; attachments (4 MiB, chunks through Signal, file picker/save)

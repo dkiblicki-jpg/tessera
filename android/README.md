@@ -9,7 +9,7 @@ pull, local generic notification); **contact discovery отсутствует; �
 4 MiB с recipient fan-out, attachment self-device sync и per-device retry
 (DEV-020); FCM не проверен с реальным Firebase; production signing key/Play
 App Signing не настроены**. Chat UI проверен Compose UI test с fake ChatBackend
-(API≤35), real backend/E2E не проверен. Passkey/Credential Manager, HTTPS pins и реальный backend
+(API37 наблюдался), real backend/E2E не проверен. Passkey/Credential Manager, HTTPS pins и реальный backend
 не проверялись E2E. Не считать готовым к релизу; см. корневой
 [README](../README.md) и [docs/deviations.md](../docs/deviations.md), `DEV-016`.
 
@@ -79,16 +79,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
 - CI job `android-instrumentation` запускает
   `:core:connectedDebugAndroidTest` на API 35 `google_apis_playstore` emulator
   (GitHub-run ещё не наблюдался).
-- Instrumentation: **10 core tests, 0 failures** на API 37 emulator (schema v6,
+- Instrumentation: **10 core tests + 1 app Compose UI test, 0 failures** на
+  API 37 emulator (schema v6,
   `deleteConversationRemovesOnlyThatConversationAndItsDependents`,
   `localBlocksPersistAndAreClearedWithContact`, `purgeAll`); включая contacts/blocks/conversation
-  schema v6 и v1→v6 migration без потери сообщений; плюс
-  app Compose UI test (`ChatUiInstrumentedTest`, fake ChatBackend), gated
-  API≤35 (локальный API 37 skip, CI API 35 pending). SQLCipher
+  schema v6 и v1→v6 migration без потери сообщений; app Compose UI test
+  `ChatUiInstrumentedTest` с fake ChatBackend теперь выполняется на API 37
+  (Espresso 3.7.0, gate снят); CI API 35 pending. SQLCipher
   at-rest (`SQLCipher` header, `PRAGMA secure_delete`, backup disabled) and
   retention cache purge проверены. Это выявило и исправило два реальных дефекта:
   отсутствие `System.loadLibrary("sqlcipher")` и неверный `execSQL` для
   PRAGMA, возвращающих row-set (заменено на `rawQuery`).
+  [Compose UI test observed on API37](../docs/evidence/2026-12-31-android-ui-instrumentation-observed.md).
 - Keystore instrumentation tests проходят, но **fail-closed/early-return** при
   недоступном hardware-backed ключе; emulator hardware backing не доказан.
   StrongBox/TEE и физические устройства остаются непроверенной матрицей.
@@ -233,7 +235,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
 - `ChatViewModel` использует device identity из server device list и общий
   `TesseraAuthClient` для авторизации/refresh; сообщения читаются из
   SQLCipher retention-окна 7 дней.
-- Chat UI покрыт Compose UI test с fake ChatBackend (API≤35), real backend/E2E
+- Chat UI покрыт Compose UI test с fake ChatBackend (API37 observed), real backend/E2E
   не проверен; text messages fan-out и self-device text sync; attachments 4 MiB
   с recipient fan-out, self-device attachment sync и per-device retry
   (DEV-020); delivery/read receipts best-effort (DEV-021); нет групп/MLS.
@@ -285,7 +287,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
 - Attachment >4 MiB, thumbnails/AV, APNs, real
   Firebase delivery E2E, receipt fan-out for unknown sender devices, группы/MLS.
 - Реальный auth→chat→relay E2E и Android app/UI runtime; chat UI проверен
-  Compose UI test с fake ChatBackend (API≤35), на реальном backend/устройстве
+  Compose UI test с fake ChatBackend (API37 observed), на реальном backend/устройстве
   ещё нет.
 - Contact discovery; остаётся только manual pairing по routing id.
 - Device attestation/Play Integrity; passkey Credential Manager на реальном

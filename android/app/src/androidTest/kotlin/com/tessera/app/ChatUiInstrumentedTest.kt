@@ -4,7 +4,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.SdkSuppress
 import com.tessera.core.chat.ChatPeer
 import com.tessera.core.chat.ChatReceiveResult
 import com.tessera.core.contacts.LocalContact
@@ -18,7 +17,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
-@SdkSuppress(maxSdkVersion = 35)
 class ChatUiInstrumentedTest {
     @get:Rule
     val composeRule = createComposeRule()

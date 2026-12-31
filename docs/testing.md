@@ -48,15 +48,14 @@ against a fake ChatBackend);
 AUTH_BASE_URL показывал **Configuration required** и не открывал сеть
 (`FLAG_SECURE` делает screenshot чёрным). Chat UI runtime не проверен.
 Passkey/Credential Manager, HTTPS pins/backend flow в app не E2E.
-Android core instrumentation на API 37 emulator: **10 tests, 0 failures**
-(включая `deleteConversationRemovesOnlyThatConversationAndItsDependents`,
-`localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v6/local_blocks migration)
-(Keystore/DPoP, SQLCipher at-rest, retention purge, contacts/blocks/conversation
-schema v6 with attachment key/owner/sha columns, contact other-device JSON and per-device attachment copies, v1→v6 migration without message
-loss). Добавлен app Compose UI test (`ChatUiInstrumentedTest`) с fake
-`ChatBackend`: он gated `@SdkSuppress(maxSdkVersion = 35)`, на локальном API 37
-пропускается; CI job `android-instrumentation` с API 35 запускает
-`:core` + `:app`, GitHub-запуск ещё не наблюдался. SQLCipher native-library и
+Android instrumentation на API 37 emulator: **10 core tests + 1 app Compose UI
+test, 0 failures** (включая
+`deleteConversationRemovesOnlyThatConversationAndItsDependents`,
+`localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v6/local_blocks
+migration; app `ChatUiInstrumentedTest` с fake `ChatBackend` теперь выполняется
+на API 37 после фикса Espresso 3.7.0 и снятия `@SdkSuppress`).
+CI job `android-instrumentation` с API 35 запускает `:core` + `:app`,
+GitHub-запуск ещё не наблюдался. SQLCipher native-library и
 PRAGMA row-set дефекты исправлены по результатам запуска; Keystore tests
 fail-closed при недоступном hardware key, физический StrongBox не проверен.
 См. [instrumentation evidence](evidence/2026-12-30-android-instrumentation.md),
@@ -69,7 +68,8 @@ fail-closed при недоступном hardware key, физический Str
 [device-status introspection evidence](evidence/2026-12-30-device-status-introspection.md),
 [Android FCM push-client evidence](evidence/2026-12-30-android-fcm.md) и
 [Android attachments evidence](evidence/2026-12-30-android-attachments.md) и
-[Compose UI instrumentation evidence](evidence/2026-12-30-android-ui-instrumentation.md),
+[Compose UI instrumentation original evidence](evidence/2026-12-30-android-ui-instrumentation.md),
+[Compose UI observed on API37](evidence/2026-12-31-android-ui-instrumentation-observed.md),
 [multi-device text fan-out evidence](evidence/2026-12-30-android-multi-device-fanout.md),
 [delivery/read receipts evidence](evidence/2026-12-30-android-receipts.md),
 [relay storage quota evidence](evidence/2026-12-30-relay-storage-quota.md),
