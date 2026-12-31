@@ -1,0 +1,51 @@
+# Beta readiness: blockers and required external inputs
+
+This is a burn-down list for the **closed beta** gate in
+[rollout.md](rollout.md). It distinguishes what has been closed locally from
+what the project cannot close without accounts, credentials, hardware, or
+people.
+
+Beta scope per rollout: 1:1 text/photo, generic push, 1:1 key verification,
+new-device approval. Groups and contact discovery are feature-flagged **off**
+for beta; they are v1.1, not beta blockers.
+
+## 1. External resources that are currently missing
+
+| Blocker | What is missing | Who can provide it | Closure criterion |
+|---|---|---|---|
+| iOS build/tests | macOS + Xcode 16.x, an Apple Developer team, bundle id, associated domain, App Attest/APNs entitlements | Apple account owner + CI | `ios-core-build` and `ios-app-build` green; signed TestFlight internal build |
+| Android signing | `TESSERA_RELEASE_STORE_FILE/PASSWORD`, key alias/password; Play Console app + service account | Android release owner | signed AAB accepted by Play internal track |
+| Attestation/push/SMS | Google Cloud project + Play Integrity service account, Firebase project + APNs key, Twilio account | Platform/security owner | real token/push/SMS E2E against staging |
+| Cloud/KMS/infra | AWS account (or chosen cloud), Terraform registry access, staging domain/DNS, KMS key policies, edge WAF deploy access | Platform/SRE owner | `terraform plan` reviewed; staging deployed; `/internal/*` not public |
+| CI/remote | A Git remote (GitHub/GitLab) and Actions/secrets; the folder had no `.git` repository before 2026-12-31 | Repo owner | workflow runs on push; branch protection |
+| Legal/AGPL | Written decision: open-source/AGPL-compatible product, commercial libsignal licence, or replacement | Product + Legal | written legal sign-off before any distribution |
+| Privacy | Privacy policy, Data Safety/App Privacy labels, DPIA, support URL, E2E data inventory | Privacy + Legal | approved policy/labels; no unlisted data |
+| Audits | Independent crypto/protocol review, Android/iOS pentest (MASVS/MASTG), infra review | Security + vendor | high/critical findings fixed or explicitly accepted with owner/date |
+| Beta operations | Tester cohort, NDA/opt-in, support channel, on-call rotation, staging support staff | Product + SRE | named owners and a dry-run incident drill |
+
+## 2. Local work already completed
+
+- Server: TypeScript/Fastify auth + relay + push core; tests and typecheck;
+  migrations 001–006; passkey/recovery/device/label management; attestation
+  replay cache and challenge binding; no relay envelope backup.
+- Android: core + app; 74 core and 34 app JVM tests; 10 core instrumentation
+  tests observed on API37; release AAB/APK built; CycloneDX SBOM (169
+  components).
+- iOS: 50 core and 6 app tests written, not compiled (no Xcode).
+- Local git repository initialized and initial snapshot committed
+  (`6529eb6`); remote is not configured.
+- Build outputs are unsigned; no production signing material is present.
+
+## 3. What cannot be closed from this environment
+
+- Apple compile/test/TestFlight and App Attest/APNs live credentials.
+- Play Console/signing, Play Integrity live token, Firebase delivery.
+- Twilio/SMS and cloud/KMS accounts.
+- Terraform registry/cloud apply and edge WAF deployment.
+- External audits, privacy/legal sign-off, AGPL decision, beta testers and
+  on-call staff.
+- Git remote and CI secret configuration.
+
+No local code change can honestly remove these blockers. The project remains
+**pre-production** until the table above is closed and beta exit criteria are
+met.

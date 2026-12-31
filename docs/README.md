@@ -14,6 +14,7 @@
 | [sdlc-and-supply-chain.md](sdlc-and-supply-chain.md) | CI/CD, SBOM, подписанные сборки, review gates |
 | [operations.md](operations.md) | SLO, метрики, алерты, on-call |
 | [runbooks.md](runbooks.md) | Runbooks и incident response |
+| [beta-readiness.md](beta-readiness.md) | Блокеры beta и необходимые внешние ресурсы |
 | [rollout.md](rollout.md) | Пилот, staged rollout, rollback, поддержка |
 | [deviations.md](deviations.md) | Реестр компромиссов и открытых рисков |
 

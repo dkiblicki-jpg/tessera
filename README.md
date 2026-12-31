@@ -117,7 +117,8 @@ production-конфигурации; dev-ключи не попадают в pro
 
 ## Что нужно до production
 
-См. [docs/rollout.md](docs/rollout.md) и [docs/deviations.md](docs/deviations.md).
+См. [docs/beta-readiness.md](docs/beta-readiness.md),
+[docs/rollout.md](docs/rollout.md) и [docs/deviations.md](docs/deviations.md).
 Коротко: развернуть edge WAF (IaC-модуль добавлен), реальные FCM/APNs проверки,
 Android attachment/multi-device/self-sync E2E и signed iOS app/TestFlight/device tests, наблюдать iOS CI build/tests,
 закрыть `DEV-001..DEV-021`,
