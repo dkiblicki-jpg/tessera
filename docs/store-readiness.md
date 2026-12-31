@@ -21,16 +21,17 @@
 - [ ] Privacy/legal review of the beta jurisdictions.
 - [ ] Support/on-call contact and escalation path.
 - [x] App icon assets generated for Android/iOS (placeholder brand mark;
-      Product/brand approval still required).
+      Android adaptive icon added; iOS icons RGB/no alpha; Product/brand
+      approval still required).
 
 ## 2. Google Play
 
 - [ ] App ID `com.tessera.app`; Play Console app and Play App Signing.
 - [ ] Signed AAB from CI; versionCode/versionName and release notes.
 - [ ] Internal testing track first, then closed testing.
-- [ ] Store listing: title, short/full description, feature graphic,
-      phone screenshots, support/privacy URLs. Icon asset is present
-      (`store/android/play-icon-512.png`); brand approval pending.
+- [ ] Store listing: title, short/full description, phone screenshots,
+      support/privacy URLs. Play icon and feature graphic are present as
+      placeholder brand assets; brand approval pending.
 - [ ] Data Safety form (see mapping).
 - [ ] App content: content rating, target audience/age, UGC handling,
       account deletion, ads declaration (no ads).
@@ -86,5 +87,5 @@
 - `TesseraSupportEmail`/`SUPPORT_EMAIL` and privacy/support URLs are not
   configured in the repository.
 - Real device/store review results are unobserved.
-- Store screenshots/feature graphic/localized listings are not produced; the
-  generated icon is a placeholder requiring brand approval.
+- Store screenshots and localized listings are not produced; the generated
+  icon/feature graphic are placeholders requiring brand approval.
