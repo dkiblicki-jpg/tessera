@@ -319,6 +319,7 @@ android/
       contacts/     encrypted local contact book
       retention/    purge policy, LocalHistory, WorkManager
     src/main/res/xml/        backup/network-security rules
+    src/main/res/mipmap-*/   launcher icon densities (placeholder brand mark)
     src/test/                74 JVM unit tests
     src/androidTest/         Keystore/SQLCipher device tests
   app/

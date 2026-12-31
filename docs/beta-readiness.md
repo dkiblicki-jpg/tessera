@@ -33,6 +33,8 @@ for beta; they are v1.1, not beta blockers.
   CycloneDX SBOM (169 components).
 - Android/iOS: local block and a user-initiated support-email abuse report
   link; server-side report intake/moderation remains absent.
+- App icon assets added for Android/iOS and store listings; screenshots,
+  feature graphic, localized descriptions and brand approval remain.
 - iOS: 50 core and 7 app tests written, not compiled (no Xcode).
 - Local git repository initialized and initial snapshot committed
   (`6529eb6`); remote is not configured.

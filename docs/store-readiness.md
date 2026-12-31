@@ -20,14 +20,17 @@
       report intake/moderation decision and store review notes prepared.
 - [ ] Privacy/legal review of the beta jurisdictions.
 - [ ] Support/on-call contact and escalation path.
+- [x] App icon assets generated for Android/iOS (placeholder brand mark;
+      Product/brand approval still required).
 
 ## 2. Google Play
 
 - [ ] App ID `com.tessera.app`; Play Console app and Play App Signing.
 - [ ] Signed AAB from CI; versionCode/versionName and release notes.
 - [ ] Internal testing track first, then closed testing.
-- [ ] Store listing: title, short/full description, icon, feature graphic,
-      phone screenshots, support/privacy URLs.
+- [ ] Store listing: title, short/full description, feature graphic,
+      phone screenshots, support/privacy URLs. Icon asset is present
+      (`store/android/play-icon-512.png`); brand approval pending.
 - [ ] Data Safety form (see mapping).
 - [ ] App content: content rating, target audience/age, UGC handling,
       account deletion, ads declaration (no ads).
@@ -55,7 +58,9 @@
       account deletion, report/block and no message history.
 - [ ] Export compliance for encryption; uses non-exempt encryption? confirm
       with legal/Apple.
-- [ ] Screenshots/description/icon; age rating; support URL.
+- [ ] Screenshots/description; age rating; support URL. Icon asset is present
+      (`Assets.xcassets/AppIcon.appiconset`, `store/ios/AppIcon-1024.png`);
+      brand approval and Xcode asset-catalog validation pending.
 - [ ] TestFlight internal first, then external/closed beta review.
 - [ ] UGC/report/block review notes; support-email report link is not a
       server moderation system.
@@ -81,3 +86,5 @@
 - `TesseraSupportEmail`/`SUPPORT_EMAIL` and privacy/support URLs are not
   configured in the repository.
 - Real device/store review results are unobserved.
+- Store screenshots/feature graphic/localized listings are not produced; the
+  generated icon is a placeholder requiring brand approval.

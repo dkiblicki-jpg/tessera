@@ -53,6 +53,7 @@ ios/
 ├── project.yml                         XcodeGen app + unit-test target (unsigned CI)
 ├── README.md
 ├── TesseraApp/
+│   ├── Assets.xcassets/AppIcon.appiconset  placeholder app icon sizes
 │   ├── AddContactView.swift            manual routing id + QR scan/my QR
 │   ├── AppConfig.swift                 AUTH URL/two SPKI pins/device name/support email from Info.plist
 │   ├── AppDelegate.swift               APNs device-token forwarding
