@@ -40,6 +40,17 @@ Result: CycloneDX 1.5 JSON, `com.tessera.app`, **169 components**,
 `releaseRuntimeClasspath` graph includes AndroidX/Compose, libsignal, SQLCipher,
 Firebase Messaging, Play Integrity, WorkManager and coroutines.
 
+## 2026-12-31 re-run after report/recovery-cancel features
+
+```text
+android> .\gradlew.bat :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
+BUILD SUCCESSFUL in 2m 43s
+```
+
+- `app-release.aab` 173.4 MB, updated 18:31;
+- `app-release-unsigned.apk` 629.5 MB, updated 18:31;
+- R8/lintVital/L8 completed; still unsigned (no production signing material).
+
 ## Still not verified
 
 - production signing key/Play App Signing/Play Console upload;
