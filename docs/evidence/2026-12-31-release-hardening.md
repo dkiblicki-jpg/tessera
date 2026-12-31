@@ -51,6 +51,16 @@ BUILD SUCCESSFUL in 2m 43s
 - `app-release-unsigned.apk` 629.5 MB, updated 18:31;
 - R8/lintVital/L8 completed; still unsigned (no production signing material).
 
+## 2026-12-31 re-run after app icon/store assets
+
+```text
+android> .\gradlew.bat :app:bundleRelease :app:assembleRelease --no-daemon --stacktrace
+BUILD SUCCESSFUL in 2m 50s
+```
+
+- R8/lintVital/L8 completed with the adaptive launcher icon and store assets;
+- still unsigned; no production signing material.
+
 ## Still not verified
 
 - production signing key/Play App Signing/Play Console upload;
