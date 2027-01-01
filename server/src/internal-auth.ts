@@ -28,7 +28,10 @@ export class InternalAuthenticator {
     this.now = options.now ?? (() => new Date());
   }
 
-  async authenticate(authorization: string | undefined): Promise<{ jti: string }> {
+  async authenticate(
+    authorization: string | undefined,
+    requiredScope = 'relay.drain',
+  ): Promise<{ jti: string }> {
     if (authorization === undefined) throw new AuthError('missing_internal_token');
     const match = /^Internal ([A-Za-z0-9._~+/=-]+)$/u.exec(authorization);
     if (match?.[1] === undefined) throw new AuthError('missing_internal_token');
@@ -50,7 +53,7 @@ export class InternalAuthenticator {
 
     const parsed = InternalClaimsSchema.safeParse(payload);
     if (!parsed.success) throw new AuthError('invalid_internal_token');
-    if (!parsed.data.scope.split(/\s+/u).includes('relay.drain')) {
+    if (!parsed.data.scope.split(/\s+/u).includes(requiredScope)) {
       throw new AuthError('insufficient_scope');
     }
 

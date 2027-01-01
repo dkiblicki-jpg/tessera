@@ -2505,6 +2505,15 @@ export class IdentityService {
     });
   }
 
+  async isActiveDeviceRoutingId(routingId: Buffer): Promise<boolean> {
+    const rows = await this.deps.sql.query<{ id: string }>(
+      `SELECT id FROM devices
+        WHERE routing_id = $1 AND status = 'active'`,
+      [routingId],
+    );
+    return rows.rows.length > 0;
+  }
+
   /**
    * Public device card for manual pairing/header authentication. It returns
    * the account/device binding and identity public key but no prekeys and

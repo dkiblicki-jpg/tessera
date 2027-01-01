@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { FederationService, federationMetadata } from '../src/federation/service.js';
 import { createIdentityEnv } from './identity-support.js';
@@ -93,6 +94,55 @@ describe('FederationService discovery allowlist', () => {
           { localpart: 'alice' },
         ),
       ).rejects.toThrow('federation_replay');
+    } finally {
+      await env.close();
+    }
+  });
+
+  it('submits a signed envelope to an allowlisted peer', async () => {
+    const env = await createIdentityEnv();
+    try {
+      const serverKeys = await env.keys.jwks();
+      const metadata = federationMetadata(
+        'partner.example',
+        'https://partner.example/_federation/v1',
+        serverKeys,
+      );
+      let capturedAuthorization = '';
+      let capturedBody = '';
+      const federation = new FederationService({
+        sql: env.sql,
+        keys: env.keys,
+        ownDomain: 'sender.example',
+        now: () => env.clock.now,
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (url.endsWith('/.well-known/tessera-federation.json')) {
+            return new Response(JSON.stringify(metadata), { status: 200 });
+          }
+          capturedAuthorization = new Headers(init?.headers).get('authorization') ?? '';
+          capturedBody = String(init?.body ?? '');
+          return new Response(
+            JSON.stringify({
+              envelope_id: '11111111-1111-4111-8111-111111111111',
+              created_at: env.clock.now.toISOString(),
+              expires_at: env.clock.now.toISOString(),
+            }),
+            { status: 201 },
+          );
+        },
+      });
+      await federation.addPeer('partner.example');
+      const envelope = {
+        id: randomUUID(),
+        recipient_routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
+        ciphertext: 'AQID',
+        ttl_seconds: 600,
+      };
+      const result = await federation.submitEnvelope('partner.example', envelope);
+      expect(result.envelope_id).toBe('11111111-1111-4111-8111-111111111111');
+      expect(capturedAuthorization).toMatch(/^Federation /);
+      expect(JSON.parse(capturedBody)).toEqual(envelope);
     } finally {
       await env.close();
     }

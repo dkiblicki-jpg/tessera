@@ -64,6 +64,7 @@ services:
       AUTH_ISSUER: https://${SITE_DOMAIN}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-tessera-api}
       RELAY_INTERNAL_DRAIN_URL: http://relay:8080/internal/relay/drain
+      RELAY_INTERNAL_ENQUEUE_URL: http://relay:8080/internal/relay/envelopes
       LISTEN_HOST: 0.0.0.0
       LISTEN_PORT: 8081
     command: ["node", "dist/onprem-auth-main.js"]

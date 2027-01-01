@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createLocalJWKSet } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DeviceAuthenticator } from '../src/auth.js';
+import type { RelayEnvelopeInput } from '../src/identity/relay-enqueuer.js';
 import { registerFederationRoutes } from '../src/federation/http.js';
 import { FederationService, federationMetadata } from '../src/federation/service.js';
 import { buildAuthApp } from '../src/identity/http.js';
@@ -11,6 +12,8 @@ import { createIdentityEnv, registerAccount } from './identity-support.js';
 describe('federation resolve HTTP API', () => {
   let env: Awaited<ReturnType<typeof createIdentityEnv>>;
   let app: ReturnType<typeof buildAuthApp>;
+  let delivered: RelayEnvelopeInput[];
+  let bobRoutingId: string;
 
   beforeAll(async () => {
     env = await createIdentityEnv();
@@ -18,6 +21,14 @@ describe('federation resolve HTTP API', () => {
     await env.sql.query(`UPDATE accounts SET localpart = 'bob' WHERE id = $1`, [
       bob.accountId,
     ]);
+    const routingRows = await env.sql.query<{ routing_id: Uint8Array }>(
+      `SELECT routing_id FROM devices WHERE account_id = $1`,
+      [bob.accountId],
+    );
+    bobRoutingId = Buffer.from(routingRows.rows[0]?.routing_id ?? []).toString(
+      'base64url',
+    );
+    delivered = [];
     const invite = await env.service.createInvite('alice', env.clock.now);
     await env.service.redeemInvite(invite.code, env.clock.now);
 
@@ -48,7 +59,21 @@ describe('federation resolve HTTP API', () => {
       config: env.config,
       logger: false,
     });
-    registerFederationRoutes(app, { federation, identity: env.service });
+    registerFederationRoutes(app, {
+      federation,
+      identity: env.service,
+      relayEnqueuer: {
+        async enqueue(input) {
+          delivered.push(input);
+          return {
+            status: 201,
+            envelope_id: input.id,
+            created_at: env.clock.now.toISOString(),
+            expires_at: env.clock.now.toISOString(),
+          };
+        },
+      },
+    });
     await app.ready();
   });
 
@@ -114,6 +139,18 @@ describe('federation resolve HTTP API', () => {
     expect(body.devices[0].bundle.identity_key).toBeTypeOf('string');
     expect(body.devices[0].bundle.signed_prekey.id).toBeTypeOf('number');
     expect(body.devices[0].bundle.one_time_prekey).not.toBeNull();
+  });
+
+  it('delivers a signed envelope to an active local device', async () => {
+    const response = await signedPost('/_federation/v1/envelopes', {
+      id: randomUUID(),
+      recipient_routing_id: bobRoutingId,
+      ciphertext: 'AQID',
+      ttl_seconds: 600,
+    });
+    expect(response.statusCode).toBe(201);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.recipient_routing_id).toBe(bobRoutingId);
   });
 
   it('rejects a reused signed request and an unknown address', async () => {

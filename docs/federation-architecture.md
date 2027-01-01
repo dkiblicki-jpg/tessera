@@ -1,12 +1,12 @@
 # Федерация self-hosted серверов (cross-org messaging)
 
 Статус: **проектное решение, 2027-01-01**. Реализованы discovery/allowlist,
-подписанные server-to-server запросы, address resolution (`POST
-/_federation/v1/resolve`) и remote prekey/device lookup (`POST
-/_federation/v1/prekeys`). Envelope/receipt forwarding, remote-contact UI и
-cross-org messaging ещё не реализованы. Federation signing key пока совпадает
-с auth JWT key; отдельный ключ нужен до production. Cross-org messaging
-обязателен.
+подписанные server-to-server запросы, address resolution (`/_federation/v1/resolve`),
+remote prekey/device lookup (`/_federation/v1/prekeys`) и server-to-server
+envelope delivery (`/_federation/v1/envelopes` + relay internal enqueue).
+Локальный device-facing API для remote prekey/send, receipts, remote-contact
+UI и Android cross-org messaging ещё не реализованы. Federation signing key
+пока совпадает с auth JWT key; отдельный ключ нужен до production.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

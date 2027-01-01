@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { decodeRoutingId } from '../domain.js';
+import type { RelayEnqueuer } from '../identity/relay-enqueuer.js';
 import type { IdentityService } from '../identity/service.js';
 import type { FederationService } from './service.js';
 
@@ -9,12 +11,23 @@ const ResolveBodySchema = z.object({
 
 const RESOLVE_PATH = '/_federation/v1/resolve';
 const PREKEYS_PATH = '/_federation/v1/prekeys';
+const ENVELOPES_PATH = '/_federation/v1/envelopes';
+
+const EnvelopeBodySchema = z
+  .object({
+    id: z.string(),
+    recipient_routing_id: z.string(),
+    ciphertext: z.string(),
+    ttl_seconds: z.number().int().optional(),
+  })
+  .strict();
 
 export function registerFederationRoutes(
   app: FastifyInstance,
   deps: {
     federation: FederationService;
     identity: IdentityService;
+    relayEnqueuer: RelayEnqueuer;
   },
 ): void {
   app.post(RESOLVE_PATH, async (request, reply) => {
@@ -91,6 +104,66 @@ export function registerFederationRoutes(
         return reply.code(403).send({ error: 'federation_not_allowed' });
       }
       request.log.warn({ error: message }, 'federation prekey lookup failed');
+      return reply.code(500).send({ error: 'federation_error' });
+    }
+  });
+
+  app.post(ENVELOPES_PATH, async (request, reply) => {
+    const body = request.body;
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    const parsed = EnvelopeBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    try {
+      await deps.federation.verifyIncoming(
+        request.headers.authorization,
+        'POST',
+        ENVELOPES_PATH,
+        body,
+      );
+      let routingId: Buffer;
+      try {
+        routingId = decodeRoutingId(parsed.data.recipient_routing_id);
+      } catch {
+        return reply.code(400).send({ error: 'invalid_request' });
+      }
+      if (!(await deps.identity.isActiveDeviceRoutingId(routingId))) {
+        return reply.code(404).send({ error: 'recipient_not_found' });
+      }
+      const result = await deps.relayEnqueuer.enqueue({
+        id: parsed.data.id,
+        recipient_routing_id: parsed.data.recipient_routing_id,
+        ciphertext: parsed.data.ciphertext,
+        ...(parsed.data.ttl_seconds === undefined
+          ? {}
+          : { ttl_seconds: parsed.data.ttl_seconds }),
+      });
+      reply.header('cache-control', 'no-store');
+      return reply.code(result.status).send({
+        envelope_id: result.envelope_id,
+        created_at: result.created_at,
+        expires_at: result.expires_at,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (
+        message.startsWith('federation_auth_') ||
+        message === 'federation_replay' ||
+        message === 'federation_request_mismatch' ||
+        message === 'federation_body_mismatch'
+      ) {
+        return reply.code(401).send({ error: 'federation_unauthorized' });
+      }
+      if (message === 'federation_peer_not_allowed') {
+        return reply.code(403).send({ error: 'federation_not_allowed' });
+      }
+      if (message.startsWith('relay_enqueue_http_4')) {
+        return reply.code(400).send({ error: 'invalid_request' });
+      }
+      request.log.warn({ error: message }, 'federation envelope delivery failed');
       return reply.code(500).send({ error: 'federation_error' });
     }
   });

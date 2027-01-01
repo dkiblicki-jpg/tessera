@@ -5,6 +5,7 @@ import { SqlDpopReplayStore, DeviceAuthenticator } from './auth.js';
 import { createPostgresSql } from './postgres.js';
 import { defaultIdentityConfig } from './identity/config.js';
 import { HttpRelayRevoker } from './identity/relay-revoker.js';
+import { HttpRelayEnqueuer } from './identity/relay-enqueuer.js';
 import { DisabledSmsSender } from './identity/sms.js';
 import { loadLocalKmsFromFiles } from './identity/local-kms-file.js';
 import { AdminService } from './admin/service.js';
@@ -20,6 +21,7 @@ interface RuntimeConfig {
   readonly hmacKeyId: string;
   readonly signingKeyId: string;
   readonly relayInternalDrainUrl: string;
+  readonly relayInternalEnqueueUrl: string;
   readonly internalServiceToken: string;
   readonly rpId: string;
   readonly rpName: string;
@@ -39,6 +41,22 @@ function required(name: string): string {
     throw new Error(`missing required environment variable: ${name}`);
   }
   return value;
+}
+
+function internalUrl(name: string, value: string): string {
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:' &&
+    !(
+      url.protocol === 'http:' &&
+      (url.hostname === 'relay' ||
+        url.hostname === 'localhost' ||
+        url.hostname === '127.0.0.1')
+    )
+  ) {
+    throw new Error(`${name} must use HTTPS or the internal relay host`);
+  }
+  return url.toString();
 }
 
 function httpsUrl(name: string, value: string): string {
@@ -85,6 +103,7 @@ function additionalOrigins(): string[] {
 
 function loadConfig(): RuntimeConfig {
   const fingerprints = androidAssetLinkFingerprints();
+  const relayDrainUrl = required('RELAY_INTERNAL_DRAIN_URL');
   return {
     databaseUrl: required('DATABASE_URL'),
     masterKeyPath: required('LOCAL_KMS_MASTER_KEY_FILE'),
@@ -92,9 +111,11 @@ function loadConfig(): RuntimeConfig {
     fieldKeyId: required('LOCAL_KMS_FIELD_KEY_ID'),
     hmacKeyId: required('LOCAL_KMS_HMAC_KEY_ID'),
     signingKeyId: required('LOCAL_KMS_SIGNING_KEY_ID'),
-    relayInternalDrainUrl: httpsUrl(
-      'RELAY_INTERNAL_DRAIN_URL',
-      required('RELAY_INTERNAL_DRAIN_URL'),
+    relayInternalDrainUrl: internalUrl('RELAY_INTERNAL_DRAIN_URL', relayDrainUrl),
+    relayInternalEnqueueUrl: internalUrl(
+      'RELAY_INTERNAL_ENQUEUE_URL',
+      process.env.RELAY_INTERNAL_ENQUEUE_URL ??
+        relayDrainUrl.replace(/\/drain$/u, '/envelopes'),
     ),
     internalServiceToken: required('INTERNAL_SERVICE_TOKEN'),
     rpId: required('AUTH_RP_ID'),
@@ -146,6 +167,12 @@ async function main(): Promise<void> {
     identityConfig.issuer,
     identityConfig.audience,
   );
+  const relayEnqueuer = new HttpRelayEnqueuer(
+    config.relayInternalEnqueueUrl,
+    keys,
+    identityConfig.issuer,
+    identityConfig.audience,
+  );
 
   // On-prem pilot: no SMS provider and no Play Integrity/App Attest. Invite
   // onboarding does not use SMS; device attestation is a follow-up gate.
@@ -179,7 +206,11 @@ async function main(): Promise<void> {
     keys,
     ownDomain: identityConfig.rpId,
   });
-  registerFederationRoutes(app, { federation, identity: service });
+  registerFederationRoutes(app, {
+    federation,
+    identity: service,
+    relayEnqueuer,
+  });
   const admin = new AdminService({
     sql,
     keys,

@@ -42,6 +42,7 @@ const FEDERATION_AUDIENCE = 'tessera-federation';
 const MAX_METADATA_BYTES = 1_000_000;
 const RESOLVE_PATH = '/_federation/v1/resolve';
 const PREKEYS_PATH = '/_federation/v1/prekeys';
+const ENVELOPES_PATH = '/_federation/v1/envelopes';
 const LOCALPART_PATTERN = /^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u;
 
 const FederationClaimsSchema = z.object({
@@ -269,6 +270,67 @@ export class FederationService {
         routing_id: string;
         bundle: Record<string, unknown>;
       }>;
+    };
+  }
+
+  async submitEnvelope(
+    peerDomainInput: string,
+    envelope: {
+      readonly id: string;
+      readonly recipient_routing_id: string;
+      readonly ciphertext: string;
+      readonly ttl_seconds?: number;
+    },
+  ): Promise<{
+    envelope_id: string;
+    created_at: string;
+    expires_at: string;
+  }> {
+    const peerDomain = normalizeDomain(peerDomainInput);
+    const peer = await this.getAllowedPeer(peerDomain);
+    const token = await this.signRequest(
+      peerDomain,
+      'POST',
+      ENVELOPES_PATH,
+      envelope,
+    );
+    const fetchImpl = this.deps.fetchImpl ?? fetch;
+    let response: Response;
+    try {
+      response = await fetchImpl(
+        `${peer.endpoint.replace(/\/$/u, '')}/envelopes`,
+        {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            authorization: `Federation ${token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(envelope),
+          redirect: 'error',
+          signal: AbortSignal.timeout(5_000),
+        },
+      );
+    } catch {
+      throw new Error('federation_envelope_failed');
+    }
+    if (!response.ok) throw new Error('federation_envelope_failed');
+    const raw = (await response.json()) as {
+      envelope_id?: unknown;
+      created_at?: unknown;
+      expires_at?: unknown;
+    };
+    if (
+      typeof raw.envelope_id !== 'string' ||
+      typeof raw.created_at !== 'string' ||
+      typeof raw.expires_at !== 'string'
+    ) {
+      throw new Error('federation_envelope_invalid');
+    }
+    return {
+      envelope_id: raw.envelope_id,
+      created_at: raw.created_at,
+      expires_at: raw.expires_at,
     };
   }
 

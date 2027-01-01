@@ -344,6 +344,59 @@ describe('relay API', () => {
     expect(await env.store.countForRouting(bob.routingId)).toBe(1);
   });
 
+  it('accepts an internal federation enqueue with the relay.enqueue scope only', async () => {
+    const bob = await createTestDevice();
+    const body = envelopeBody(bob.routingId);
+    const token = await new SignJWT({ scope: 'relay.enqueue' })
+      .setProtectedHeader({
+        alg: 'ES256',
+        typ: 'internal+jwt',
+        kid: 'test-signing-key',
+      })
+      .setIssuer(env.issuer)
+      .setAudience(`${env.audience}:internal`)
+      .setIssuedAt()
+      .setExpirationTime('60s')
+      .setJti(`internal-${randomUUID()}`)
+      .sign(env.signingPrivateKey);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/internal/relay/envelopes',
+      headers: { authorization: `Internal ${token}` },
+      payload: body,
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().envelope_id).toBe(body.id);
+    expect(await env.store.countForRouting(bob.routingId)).toBe(1);
+    const replay = await app.inject({
+      method: 'POST',
+      url: '/internal/relay/envelopes',
+      headers: { authorization: `Internal ${token}` },
+      payload: body,
+    });
+    expect(replay.statusCode).toBe(401);
+
+    const wrongScope = await new SignJWT({ scope: 'relay.drain' })
+      .setProtectedHeader({
+        alg: 'ES256',
+        typ: 'internal+jwt',
+        kid: 'test-signing-key',
+      })
+      .setIssuer(env.issuer)
+      .setAudience(`${env.audience}:internal`)
+      .setIssuedAt()
+      .setExpirationTime('60s')
+      .setJti(`internal-${randomUUID()}`)
+      .sign(env.signingPrivateKey);
+    const denied = await app.inject({
+      method: 'POST',
+      url: '/internal/relay/envelopes',
+      headers: { authorization: `Internal ${wrongScope}` },
+      payload: body,
+    });
+    expect(denied.statusCode).toBe(401);
+  });
+
   it('drains envelopes by routing id with a short-lived internal JWT and rejects replay', async () => {
     const alice = await createTestDevice();
     const bob = await createTestDevice();

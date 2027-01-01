@@ -300,6 +300,68 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
     );
   });
 
+  app.post('/internal/relay/envelopes', async (request, reply) => {
+    if (deps.internalAuthenticator === undefined) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    await deps.internalAuthenticator.authenticate(
+      singleHeader(request.headers.authorization),
+      'relay.enqueue',
+    );
+    const parsed = EnvelopeBodySchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    let ciphertext: Buffer;
+    let recipientRoutingId: Buffer;
+    try {
+      ciphertext = decodeCiphertextBase64Url(parsed.data.ciphertext);
+      recipientRoutingId = decodeRoutingId(parsed.data.recipient_routing_id);
+    } catch (error) {
+      if (error instanceof EnvelopeValidationError) {
+        return reply.code(400).send({ error: error.code });
+      }
+      throw error;
+    }
+    if (ciphertext.length > 1024 * 1024) {
+      return reply.code(413).send({ error: 'ciphertext_too_large' });
+    }
+    const ttlSeconds = parsed.data.ttl_seconds ?? DEFAULT_TTL_SECONDS;
+    if (ttlSeconds < MIN_TTL_SECONDS || ttlSeconds > MAX_TTL_SECONDS) {
+      return reply.code(400).send({ error: 'invalid_ttl' });
+    }
+    if (!isUuid(parsed.data.id)) {
+      return reply.code(400).send({ error: 'invalid_envelope_id' });
+    }
+    const result = await deps.store.insertEnvelope(
+      {
+        id: parsed.data.id,
+        recipientRoutingId,
+        ciphertext,
+        ttlSeconds,
+      },
+      now(),
+    );
+    if (result.inserted) {
+      void deps.wakePublisher.wake(recipientRoutingId).catch(() => {
+        request.log.warn({ event: 'wake_failed' }, 'wake_failed');
+      });
+      if (deps.wakeBus !== undefined) {
+        void deps.wakeBus.publish(recipientRoutingId).catch(() => {
+          request.log.warn({ event: 'wake_bus_failed' }, 'wake_bus_failed');
+        });
+      } else {
+        deps.hub?.publish(recipientRoutingId);
+      }
+    }
+    reply.header('cache-control', 'no-store');
+    return reply.code(result.inserted ? 201 : 200).send({
+      envelope_id: result.id,
+      created_at: result.createdAt.toISOString(),
+      expires_at: result.expiresAt.toISOString(),
+    });
+  });
+
   app.post('/internal/relay/drain', async (request, reply) => {
     if (deps.internalAuthenticator === undefined) {
       return reply.code(404).send({ error: 'not_found' });
