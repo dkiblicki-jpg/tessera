@@ -1,5 +1,11 @@
 package com.tessera.core.auth
 
+data class OwnAddress(
+    val address: String,
+    val localpart: String,
+    val domain: String,
+)
+
 data class RemotePreKeyDevice(
     val deviceUuid: String,
     val routingId: String,

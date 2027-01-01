@@ -48,6 +48,12 @@ const PhoneSchema = z.object({ phone: z.string().min(1).max(32) }).strict();
 const FederationAddressQuery = z
   .object({ address: z.string().min(3).max(320) })
   .strict();
+const FederationIdentityQuery = z
+  .object({
+    address: z.string().min(3).max(320),
+    device: z.string().uuid(),
+  })
+  .strict();
 const RemoteEnvelopeSchema = z
   .object({
     recipient_address: z.string().min(3).max(320),
@@ -771,6 +777,11 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
     },
   );
 
+  app.get('/v1/account/address', async (request, reply) => {
+    const auth = await authenticate(request, deps.authenticator);
+    return reply.code(200).send(await deps.service.getOwnAddress(auth));
+  });
+
   app.delete('/v1/account', async (request, reply) => {
     const auth = await authenticate(request, deps.authenticator);
     const body = StepUpTokenSchema.safeParse(request.body);
@@ -815,6 +826,47 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
         return reply.code(403).send({ error: 'federation_not_allowed' });
       }
       request.log.warn({ error: message }, 'federation prekey request failed');
+      return reply.code(502).send({ error: 'federation_unavailable' });
+    }
+  });
+
+  app.get('/v1/federation/identity', async (request, reply) => {
+    if (deps.federation === undefined) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    const auth = await authenticate(request, deps.authenticator);
+    const query = FederationIdentityQuery.safeParse(request.query);
+    if (!query.success) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    let address: { localpart: string; domain: string };
+    try {
+      address = parseFederatedAddress(query.data.address);
+    } catch {
+      return reply.code(400).send({ error: 'invalid_address' });
+    }
+    if (address.domain === deps.config.rpId) {
+      return reply.code(400).send({ error: 'local_recipient' });
+    }
+    await deps.service.consumeFederationRate(
+      auth,
+      'federation-identity',
+      120,
+      5 * 60,
+    );
+    try {
+      const identity = await deps.federation.resolvePeerDeviceIdentity(
+        address.domain,
+        address.localpart,
+        query.data.device,
+      );
+      return reply.code(200).send(identity);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'federation_peer_not_allowed') {
+        return reply.code(403).send({ error: 'federation_not_allowed' });
+      }
+      request.log.warn({ error: message }, 'federation identity request failed');
       return reply.code(502).send({ error: 'federation_unavailable' });
     }
   });

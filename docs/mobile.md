@@ -2,7 +2,7 @@
 
 > **Статус (2026-12-30).** Android `:core` реализован как отдельный Gradle
 > module: libsignal 0.86.5, SQLCipher 4.17, Android Keystore (StrongBox при
-> наличии), DPoP, relay client, 7-day retention, safety numbers/QR; 77 unit
+> наличии), DPoP, relay client, 7-day retention, safety numbers/QR; 79 unit
 > tests и 10 core instrumentation-тестов на API 37 emulator (schema v6, deleteConversation/localBlocks/purgeAll) наблюдались, плюс 1
 > Compose UI test (API37 observed) (SQLCipher
 > at-rest; Keystore fail-closed, StrongBox физически не проверен). Auth API

@@ -504,6 +504,57 @@ class TesseraAuthClientTest {
     }
 
     @Test
+    fun readsTheLocalAccountAddress() = runBlocking {
+        store.save(
+            StoredTokens(
+                "access-1",
+                "refresh-1",
+                fixedClock.instant().epochSecond + 600,
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"address":"alice@org.example","localpart":"alice","domain":"org.example"}""",
+            ),
+        )
+        val address = client.getOwnAddress()
+        assertEquals("alice@org.example", address.address)
+        assertEquals("alice", address.localpart)
+        assertEquals("org.example", address.domain)
+        val request = server.takeRequest()
+        assertEquals("/v1/account/address", request.path)
+        assertEquals("DPoP access-1", request.getHeader("Authorization"))
+    }
+
+    @Test
+    fun resolvesRemoteDeviceIdentityWithoutPrekeys() = runBlocking {
+        store.save(
+            StoredTokens(
+                "access-1",
+                "refresh-1",
+                fixedClock.instant().epochSecond + 600,
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"account_id":"11111111-1111-4111-8111-111111111111","device_uuid":"22222222-2222-4222-8222-222222222222","routing_id":"AAAAAAAAAAAAAAAAAAAAAA","signal_device_id":4,"identity_key":"remote-identity"}""",
+            ),
+        )
+        val identity = client.getRemoteDeviceIdentity(
+            "bob@partner.example",
+            "22222222-2222-4222-8222-222222222222",
+        )
+        assertEquals("remote-identity", identity.identityKey)
+        assertEquals(4, identity.signalDeviceId)
+        val request = server.takeRequest()
+        assertEquals(
+            "/v1/federation/identity?address=bob%40partner.example&device=22222222-2222-4222-8222-222222222222",
+            request.path,
+        )
+        assertEquals("DPoP access-1", request.getHeader("Authorization"))
+    }
+
+    @Test
     fun resolvesRemotePreKeysThroughTheHomeServer() = runBlocking {
         store.save(
             StoredTokens(

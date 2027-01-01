@@ -5,11 +5,12 @@
 remote prekey/device lookup (`/_federation/v1/prekeys`) и server-to-server
 envelope delivery (`/_federation/v1/envelopes` + relay internal enqueue).
 Локальный device-facing API (`GET /v1/federation/prekeys`,
-`POST /v1/federation/envelopes`) реализован, как и Android core-клиентские
-методы `resolveRemotePreKeys`/`sendRemoteEnvelope`; receipts, remote-contact
-UI, ChatTransport integration и Android cross-org messaging ещё не
-реализованы. Federation signing key пока совпадает с auth JWT key; отдельный
-ключ нужен до production.
+`POST /v1/federation/envelopes`, `GET /v1/federation/identity`) и own address
+API реализованы, как и Android core-методы для prekeys/send/identity.
+Receipts, remote-contact UI, ChatTransport integration (sender address в
+EnvelopeFrame и remote identity на receive) и Android cross-org messaging ещё
+не реализованы. Federation signing key пока совпадает с auth JWT key;
+отдельный ключ нужен до production.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

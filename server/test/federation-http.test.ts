@@ -18,6 +18,7 @@ describe('federation resolve HTTP API', () => {
   let app: ReturnType<typeof buildAuthApp>;
   let delivered: RelayEnvelopeInput[];
   let bobRoutingId: string;
+  let bobDeviceUuid: string;
   let bob: Awaited<ReturnType<typeof registerAccount>>;
 
   beforeAll(async () => {
@@ -26,10 +27,14 @@ describe('federation resolve HTTP API', () => {
     await env.sql.query(`UPDATE accounts SET localpart = 'bob' WHERE id = $1`, [
       bob.accountId,
     ]);
-    const routingRows = await env.sql.query<{ routing_id: Uint8Array }>(
-      `SELECT routing_id FROM devices WHERE account_id = $1`,
+    const routingRows = await env.sql.query<{
+      id: string;
+      routing_id: Uint8Array;
+    }>(
+      `SELECT id, routing_id FROM devices WHERE account_id = $1`,
       [bob.accountId],
     );
+    bobDeviceUuid = routingRows.rows[0]?.id ?? '';
     bobRoutingId = Buffer.from(routingRows.rows[0]?.routing_id ?? []).toString(
       'base64url',
     );
@@ -70,6 +75,18 @@ describe('federation resolve HTTP API', () => {
                   bundle: { identity_key: 'remote-key' },
                 },
               ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/identity')) {
+          return new Response(
+            JSON.stringify({
+              account_id: 'remote-account',
+              device_uuid: '22222222-2222-4222-8222-222222222222',
+              routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
+              signal_device_id: 4,
+              identity_key: 'remote-identity',
             }),
             { status: 200 },
           );
@@ -186,6 +203,57 @@ describe('federation resolve HTTP API', () => {
     expect(body.devices[0].bundle.identity_key).toBeTypeOf('string');
     expect(body.devices[0].bundle.signed_prekey.id).toBeTypeOf('number');
     expect(body.devices[0].bundle.one_time_prekey).not.toBeNull();
+  });
+
+  it('returns the local device own address', async () => {
+    const path = '/v1/account/address';
+    const headers = await accessHeaders(
+      env,
+      bob.device,
+      'GET',
+      path,
+      bob.tokens.access_token,
+    );
+    const response = await app.inject({ method: 'GET', url: path, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      address: 'bob@auth.test',
+      localpart: 'bob',
+      domain: 'auth.test',
+    });
+  });
+
+  it('resolves a remote device identity for an authenticated local device', async () => {
+    const path =
+      '/v1/federation/identity?address=bob%40partner.example&device=22222222-2222-4222-8222-222222222222';
+    const headers = await accessHeaders(
+      env,
+      bob.device,
+      'GET',
+      '/v1/federation/identity',
+      bob.tokens.access_token,
+    );
+    const response = await app.inject({ method: 'GET', url: path, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      account_id: 'remote-account',
+      device_uuid: '22222222-2222-4222-8222-222222222222',
+      identity_key: 'remote-identity',
+    });
+  });
+
+  it('looks up a local device identity through the federation endpoint', async () => {
+    const response = await signedPost('/_federation/v1/identity', {
+      localpart: 'bob',
+      device_uuid: bobDeviceUuid,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      account_id: bob.accountId,
+      device_uuid: bobDeviceUuid,
+      routing_id: bobRoutingId,
+      identity_key: expect.any(String),
+    });
   });
 
   it('exposes remote prekey lookup to an authenticated local device', async () => {

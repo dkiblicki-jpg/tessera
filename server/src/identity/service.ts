@@ -2672,6 +2672,69 @@ export class IdentityService {
     await this.limiter.consume(scope, auth.deviceId, limit, windowSeconds, now);
   }
 
+  async getOwnAddress(auth: AuthContext): Promise<{
+    address: string;
+    localpart: string;
+    domain: string;
+  }> {
+    const rows = await this.deps.sql.query<{ localpart: string | null }>(
+      'SELECT localpart FROM accounts WHERE id = $1',
+      [auth.accountId],
+    );
+    const localpart = rows.rows[0]?.localpart;
+    if (localpart === null || localpart === undefined) {
+      throw new IdentityNotFoundError('address_not_set');
+    }
+    const domain = this.deps.config.rpId;
+    return {
+      address: `${localpart}@${domain}`,
+      localpart,
+      domain,
+    };
+  }
+
+  async getFederatedDeviceIdentity(
+    localpartInput: string,
+    deviceUuid: string,
+  ): Promise<DeviceIdentityView> {
+    const localpart = localpartInput.trim().toLowerCase();
+    if (
+      !/^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u.test(localpart) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+        deviceUuid,
+      )
+    ) {
+      throw new IdentityNotFoundError('device_identity_not_found');
+    }
+    const rows = await this.deps.sql.query<{
+      id: string;
+      account_id: string;
+      routing_id: Uint8Array;
+      signal_device_id: number;
+      identity_key_pub: Uint8Array;
+    }>(
+      `SELECT d.id, d.account_id, d.routing_id, d.signal_device_id, d.identity_key_pub
+         FROM devices d
+         JOIN accounts a ON a.id = d.account_id
+        WHERE lower(a.localpart) = $1
+          AND a.status = 'active'
+          AND d.id = $2
+          AND d.status = 'active'`,
+      [localpart, deviceUuid],
+    );
+    const device = rows.rows[0];
+    if (device === undefined) {
+      throw new IdentityNotFoundError('device_identity_not_found');
+    }
+    return {
+      account_id: device.account_id,
+      device_uuid: device.id,
+      routing_id: base64urlEncode(device.routing_id),
+      signal_device_id: device.signal_device_id,
+      identity_key: base64urlEncode(device.identity_key_pub),
+    };
+  }
+
   /**
    * Resolve an organization-local address for an allowlisted federation peer.
    * Only the address, account id and account status are exposed; phone/name

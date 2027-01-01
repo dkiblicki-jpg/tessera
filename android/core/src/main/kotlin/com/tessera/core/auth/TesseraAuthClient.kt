@@ -476,6 +476,37 @@ class TesseraAuthClient(
         )
     }
 
+    suspend fun getOwnAddress(): OwnAddress {
+        val json = authenticated("GET", "/v1/account/address", null)
+        return OwnAddress(
+            address = requireString(json, "address"),
+            localpart = requireString(json, "localpart"),
+            domain = requireString(json, "domain"),
+        )
+    }
+
+    /** Resolves a remote device identity without consuming a one-time prekey. */
+    suspend fun getRemoteDeviceIdentity(
+        address: String,
+        deviceUuid: String,
+    ): DeviceIdentityView {
+        require(address.contains('@')) { "remote address is invalid" }
+        require(UUID_PATTERN.matches(deviceUuid)) { "device UUID is required" }
+        val encoded = URLEncoder.encode(address.trim(), "UTF-8")
+        val json = authenticated(
+            "GET",
+            "/v1/federation/identity?address=$encoded&device=$deviceUuid",
+            null,
+        )
+        return DeviceIdentityView(
+            accountId = requireString(json, "account_id"),
+            deviceUuid = requireString(json, "device_uuid"),
+            routingId = requireString(json, "routing_id"),
+            signalDeviceId = requireInt(json, "signal_device_id"),
+            identityKey = requireString(json, "identity_key"),
+        )
+    }
+
     /**
      * Fetches a public prekey bundle for session establishment. The server
      * consumes one one-time prekey atomically; a null one-time prekey means

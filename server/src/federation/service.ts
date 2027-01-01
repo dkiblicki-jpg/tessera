@@ -43,6 +43,7 @@ const MAX_METADATA_BYTES = 1_000_000;
 const RESOLVE_PATH = '/_federation/v1/resolve';
 const PREKEYS_PATH = '/_federation/v1/prekeys';
 const ENVELOPES_PATH = '/_federation/v1/envelopes';
+const IDENTITY_PATH = '/_federation/v1/identity';
 const LOCALPART_PATTERN = /^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u;
 
 const FederationClaimsSchema = z.object({
@@ -270,6 +271,68 @@ export class FederationService {
         routing_id: string;
         bundle: Record<string, unknown>;
       }>;
+    };
+  }
+
+  async resolvePeerDeviceIdentity(
+    peerDomainInput: string,
+    localpartInput: string,
+    deviceUuid: string,
+  ): Promise<{
+    account_id: string;
+    device_uuid: string;
+    routing_id: string;
+    signal_device_id: number;
+    identity_key: string;
+  }> {
+    const peerDomain = normalizeDomain(peerDomainInput);
+    const localpart = normalizeLocalpart(localpartInput);
+    const peer = await this.getAllowedPeer(peerDomain);
+    const body = { localpart, device_uuid: deviceUuid };
+    const token = await this.signRequest(peerDomain, 'POST', IDENTITY_PATH, body);
+    const fetchImpl = this.deps.fetchImpl ?? fetch;
+    let response: Response;
+    try {
+      response = await fetchImpl(
+        `${peer.endpoint.replace(/\/$/u, '')}/identity`,
+        {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            authorization: `Federation ${token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(body),
+          redirect: 'error',
+          signal: AbortSignal.timeout(5_000),
+        },
+      );
+    } catch {
+      throw new Error('federation_identity_failed');
+    }
+    if (!response.ok) throw new Error('federation_identity_failed');
+    const raw = (await response.json()) as Partial<{
+      account_id: string;
+      device_uuid: string;
+      routing_id: string;
+      signal_device_id: number;
+      identity_key: string;
+    }>;
+    if (
+      typeof raw.account_id !== 'string' ||
+      raw.device_uuid !== deviceUuid ||
+      typeof raw.routing_id !== 'string' ||
+      typeof raw.signal_device_id !== 'number' ||
+      typeof raw.identity_key !== 'string'
+    ) {
+      throw new Error('federation_identity_invalid');
+    }
+    return raw as {
+      account_id: string;
+      device_uuid: string;
+      routing_id: string;
+      signal_device_id: number;
+      identity_key: string;
     };
   }
 
