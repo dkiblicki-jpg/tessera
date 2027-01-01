@@ -23,6 +23,7 @@
 | [audit-readiness.md](audit-readiness.md) | Пакет для внешних аудитов |
 | [beta-test-plan.md](beta-test-plan.md) | План internal dogfood/closed beta и exit criteria |
 | [store-readiness.md](store-readiness.md) | Чеклист Google Play/App Store/TestFlight |
+| [access-and-beta-setup.md](access-and-beta-setup.md) | Пошаговая настройка внешних доступов/аккаунтов/legal для beta |
 
 Корневой [README](../README.md) содержит честную матрицу готовности.
 `openapi.yaml` — контракт API. Реализованы relay core, auth-core
