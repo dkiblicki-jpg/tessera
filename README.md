@@ -18,7 +18,8 @@ Tessera — проектный репозиторий защищённого м�
 > **Pivot 2027-01-01:** целевая модель — self-hosted сервер у каждой
 > организации; глобальный cloud-план и AWS/Twilio/Apple/Play как обязательные
 > зависимости больше не актуальны. См.
-> [docs/self-hosted-architecture.md](docs/self-hosted-architecture.md).
+> [docs/self-hosted-architecture.md](docs/self-hosted-architecture.md);
+> cross-org федерация — [docs/federation-architecture.md](docs/federation-architecture.md).
 
 ## Что реализовано и что проверено
 

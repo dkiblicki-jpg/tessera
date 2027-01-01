@@ -28,6 +28,7 @@
 | [distribution-constraints-rf.md](distribution-constraints-rf.md) | Ограничение Apple/Play для РФ: Android-only pilot, иностранное юрлицо/партнёр, риски |
 | [android-only-gcp-pilot-plan.md](android-only-gcp-pilot-plan.md) | **Superseded**: предыдущий план Android-only pilot на GCP |
 | [self-hosted-architecture.md](self-hosted-architecture.md) | Новая модель: отдельный сервер у каждой организации, on-prem deployment, enrollment, KMS/TLS/admin |
+| [federation-architecture.md](federation-architecture.md) | Cross-org федерация: адреса, discovery, server keys, envelope forwarding, allowlist |
 
 > Evidence-файлы в `evidence/` — point-in-time записи. Актуальный статус CI:
 > [2027-01-01-ci-green.md](evidence/2027-01-01-ci-green.md) (все jobs зелёные,

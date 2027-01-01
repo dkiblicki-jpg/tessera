@@ -11,9 +11,10 @@ for beta; they are v1.1, not beta blockers.
 
 > **Pivot 2027-01-01:** продукт переходит на self-hosted сервер у каждой
 > организации. Глобальный cloud/auth/relay больше не целевая модель;
-> см. [self-hosted-architecture.md](self-hosted-architecture.md). iOS/Play
+> см. [self-hosted-architecture.md](self-hosted-architecture.md) и
+> [federation-architecture.md](federation-architecture.md). iOS/Play
 > distribution остаются заблокированными без Apple/Google accounts; Android —
-> signed APK/MDM.
+> signed APK/MDM. Cross-org — обязательный pilot-scope.
 
 ## 1. External resources that are currently missing
 

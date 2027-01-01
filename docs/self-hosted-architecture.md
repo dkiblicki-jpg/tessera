@@ -5,6 +5,12 @@
 организации**. Клиенты подключаются к серверу своей организации; глобального
 сервера / глобального relay / глобального accounts-сервиса нет.
 
+> **Решения владельца (2027-01-01):** cross-org messaging — **да**; один
+> universal APK; deployment — single-node Docker Compose (HA позже); домен и
+> TLS заказчика; iOS-поставка — нет (Apple-аккаунтов нет); SMS/push — без них
+> на pilot; KMS — локальный master-key file; admin UI — **нужен**. Детальный
+> дизайн федерации: [federation-architecture.md](federation-architecture.md).
+
 Это не изменение настройки, а архитектурный pivot. Он снимает часть внешних
 блокеров (AWS/GCP/Twilio/Play как обязательные глобальные зависимости), но
 добавляет on-prem packaging, администрирование, доставку обновлений и
@@ -62,12 +68,12 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 | KMS | AWS/GCP KMS | локальный KMS/HSM организации или customer KMS |
 | Secrets | облачный secret manager | Docker/systemd secrets, файлы с restrictive ACL, Vault/HSM |
 | SMS | Twilio | локальный SMS-провайдер организации или invite-only |
-| Push | общий FCM/APNs | per-org optional; FCM per-app project; iOS APNs требует Apple account |
+| Push | общий FCM/APNs | **без push на pilot**; WebSocket/foreground/pull; FCM/APNs — позже, отдельно |
 | Attestation | Play Integrity/App Attest | Android Key Attestation + enrollment policy; App Attest только если есть Apple |
 | App config | BuildConfig, один сервер | runtime onboarding: server URL + invite + org + TLS pin |
-| Distribution | Play/TestFlight | Android: signed APK/MDM/private store; iOS: blocked без Apple account |
-| Admin | нет | bootstrap первого администратора, приглашения, пользователи, backup/restore, updates |
-| Federation | не было | по умолчанию нет; cross-org messaging требует отдельного проекта |
+| Distribution | Play/TestFlight | **Android: один vendor-signed APK/MDM; iOS не поставляется** |
+| Admin | нет | **web admin UI обязателен**; bootstrap, приглашения, пользователи, federation, backup/restore, updates |
+| Federation | не было | **обязательна**: cross-org через federation; pilot — allowlist |
 | Support | центральный | per-org support bundle/diagnostics без центрального доступа к данным |
 
 ## 3. Клиентское приложение
@@ -218,26 +224,34 @@ Self-hosted меняет trust boundary:
   недоступен);
 - единый фиксированный `AUTH_BASE_URL` в APK.
 
-## 7. Что нужно решить до кода
+## 7. Решения 2027-01-01 и оставшиеся вопросы
 
-1. **Cross-org messaging**: нужны ли пользователям разных организаций
-   переписка/федерация? Если да — это отдельный протокол/проект; по умолчанию
-   нет.
-2. **Один APK или white-label**: один универсальный APK с onboarding или
-   отдельные сборки под заказчика?
-3. **Deployment target**: single-node Docker Compose или Kubernetes/HA?
-   Есть ли air-gapped требования?
-4. **TLS/домен**: домен заказчика + его сертификат/Let's Encrypt, или
-   vendor-managed поддомены `*.tesseramsg.com`?
-5. **Distribution/iOS**: готовы ли заказчики предоставлять Apple Developer
-   аккаунт/подпись? Если нет — iOS остаётся непоставляемым.
-6. **Push**: FCM vendor project, per-customer Firebase, или без push?
-7. **SMS**: локальный провайдер заказчика или invite-only?
-8. **KMS/HSM**: HSM/Vault/cloud KMS заказчика или локальный master-key file
-   для pilot?
-9. **Admin UI**: нужен ли уже к pilot или достаточно CLI/bootstrap?
-10. **Лицензирование**: AGPL-совместимая поставка или коммерческая лицензия
-    libsignal (юрист).
+Решено:
+
+1. **Cross-org** — да, федерация обязательна; pilot — allowlist.
+2. **APK** — один универсальный APK с runtime onboarding.
+3. **Deployment** — single-node Docker Compose на pilot; Kubernetes/HA позже.
+   Air-gapped несовместим с cross-org.
+4. **Домен/TLS** — домен и TLS заказчика; вендорский `tesseramsg.com` не
+   является сервером переписки.
+5. **iOS** — не поставляется; Apple-аккаунтов у вендора/заказчиков нет.
+6. **Push** — на pilot без FCM/APNs; доставка WebSocket/pull, только активное
+   приложение.
+7. **SMS** — на pilot без SMS; invite-only.
+8. **KMS** — локальный master-key file на pilot; HSM/customer KMS до
+   production.
+9. **Admin UI** — обязателен уже к pilot.
+
+Остаётся:
+
+10. **Лицензирование** — AGPL-совместимая поставка или коммерческая лицензия
+    libsignal; нужен юрист.
+11. **Federation allowlist policy** — кто и как добавляет домены, ротация
+    ключей, block/abuse.
+12. **User addressing** — формат `localpart@domain`, правила уникальности и
+    переименования.
+13. **Admin UI scope** — минимальные экраны v0 и стек.
+14. **Backup/federation metadata** — что и сколько хранится.
 
 ## 8. Рекомендуемый первый профиль
 
@@ -250,21 +264,25 @@ Self-hosted меняет trust boundary:
 - invite-only onboarding, без SMS и без FCM на первом этапе;
 - Android APK vendor-signed, direct/MDM; iOS не поставляем;
 - per-org TLS pin/CA из enrollment;
-- без cross-org federation;
-- администратор через CLI + one-time bootstrap;
+- **cross-org federation allowlist** между пилотными организациями (см.
+  [federation-architecture.md](federation-architecture.md)), без open federation;
+- **web admin UI** + CLI one-time bootstrap;
 - backup только accounts DB; relay без backup;
-- Android Key Attestation + passkey native origin/assetlinks.
+- Android Key Attestation + passkey native origin/assetlinks;
+- сервер имеет публичный HTTPS endpoint для федерации.
 
 Это минимальный реалистичный путь. Он не делает продукт production-ready, но
 позволяет начать реальный on-prem pilot.
 
 ## 9. Следующие шаги
 
-1. Ответить на вопросы раздела 7.
-2. Заморозить глобальный GCP-план и обновить `architecture.md`/`threat-model.md`
-   под per-org trust boundary.
-3. Спроектировать on-prem install/upgrade/backup и admin bootstrap.
-4. Убрать AWS/Twilio/Play/App Attest из обязательного runtime; добавить
-   local KMS, generic SMS/invite, optional push.
-5. Переделать Android config на runtime enrollment + per-org pins.
-6. Собрать single-node pilot и проверить на тестовой организации.
+1. Заморозить глобальный GCP-план и обновить `architecture.md`/`threat-model.md`
+   под per-org trust boundary и федерацию.
+2. Спроектировать on-prem install/upgrade/backup, local KMS, admin UI и
+   bootstrap.
+3. Убрать AWS/Twilio/Play/App Attest из обязательного runtime; добавить
+   local KMS, invite-only, optional SMS/push.
+4. Переделать Android config на runtime enrollment + per-org pins; добавить
+   Key Attestation и passkey native origin.
+5. Реализовать federation v1 (allowlist) и протестировать на двух серверах.
+6. Собрать single-node pilot и проверить на тестовых организациях.
