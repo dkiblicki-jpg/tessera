@@ -12,6 +12,7 @@
 *.provisionprofile
 *.cer
 *.key
+server/data/
 
 # Builds
 server/node_modules/

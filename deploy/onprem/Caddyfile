@@ -1,0 +1,11 @@
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	handle /v1/relay* {
+		reverse_proxy relay:8080
+	}
+
+	handle {
+		reverse_proxy auth:8081
+	}
+}

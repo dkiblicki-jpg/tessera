@@ -1,0 +1,134 @@
+services:
+  postgres-accounts:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: tessera_accounts
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_ACCOUNTS_PASSWORD}
+    volumes:
+      - accounts-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d tessera_accounts"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  postgres-relay:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: tessera_relay
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_RELAY_PASSWORD}
+    volumes:
+      - relay-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d tessera_relay"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate-accounts:
+    build: ../../server
+    command: ["pnpm", "migrate"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_ACCOUNTS_PASSWORD}@postgres-accounts:5432/tessera_accounts
+      MIGRATIONS_SET: accounts
+    depends_on:
+      postgres-accounts:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-relay:
+    build: ../../server
+    command: ["pnpm", "migrate"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_RELAY_PASSWORD}@postgres-relay:5432/tessera_relay
+      MIGRATIONS_SET: relay
+    depends_on:
+      postgres-relay:
+        condition: service_healthy
+    restart: "no"
+
+  auth:
+    build: ../../server
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_ACCOUNTS_PASSWORD}@postgres-accounts:5432/tessera_accounts
+      AUTH_RP_ID: ${SITE_DOMAIN}
+      AUTH_RP_NAME: ${AUTH_RP_NAME:-Tessera}
+      AUTH_EXPECTED_ORIGIN: https://${SITE_DOMAIN}
+      AUTH_PUBLIC_ORIGIN: https://${SITE_DOMAIN}
+      AUTH_ISSUER: https://${SITE_DOMAIN}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-tessera-api}
+      RELAY_INTERNAL_DRAIN_URL: http://relay:8080/internal/relay/drain
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: 8081
+    command: ["node", "dist/onprem-auth-main.js"]
+    volumes:
+      - ../../server/data/local-kms:/var/lib/tessera/local-kms:ro
+    depends_on:
+      postgres-accounts:
+        condition: service_healthy
+      migrate-accounts:
+        condition: service_completed_successfully
+      relay:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  relay:
+    build: ../../server
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_RELAY_PASSWORD}@postgres-relay:5432/tessera_relay
+      AUTH_JWKS_URL: http://auth:8081/.well-known/jwks.json
+      AUTH_DEVICE_STATUS_URL: http://auth:8081/internal/auth/device-status
+      AUTH_ISSUER: https://${SITE_DOMAIN}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:-tessera-api}
+      PUBLIC_ORIGIN: https://${SITE_DOMAIN}
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: 8080
+    command: ["node", "dist/main.js"]
+    depends_on:
+      postgres-relay:
+        condition: service_healthy
+      migrate-relay:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      auth:
+        condition: service_healthy
+      relay:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  accounts-data:
+  relay-data:
+  caddy-data:
+  caddy-config:

@@ -142,6 +142,9 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 
 ### 4.1 Минимальный single-node pilot
 
+Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
+Пока не проверены на Linux/Docker-хосте; local tests не заменяют compose run.
+
 Рекомендуемый первый профиль:
 
 - Linux VM/сервер заказчика (Ubuntu LTS);
