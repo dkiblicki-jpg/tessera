@@ -135,20 +135,20 @@ final class ChatTransportTests: XCTestCase {
         PreKeyBundleView(
             deviceId: Int(bundle.deviceId),
             registrationId: Int(bundle.registrationId),
-            identityKey: Base64URL.encode(try bundle.identity.serialize()),
+            identityKey: Base64URL.encode(try bundle.identityKey.serialize()),
             signedPreKey: DevicePublicPreKey(
-                id: Int(bundle.signedPrekeyId),
-                publicKey: Base64URL.encode(try bundle.signedPrekey.serialize()),
-                signature: Base64URL.encode(bundle.signedPrekeySignature)
+                id: Int(bundle.signedPreKeyId),
+                publicKey: Base64URL.encode(try bundle.signedPreKeyPublic.serialize()),
+                signature: Base64URL.encode(bundle.signedPreKeySignature)
             ),
             kyberPreKey: DevicePublicPreKey(
-                id: Int(bundle.kyberPrekeyId),
-                publicKey: Base64URL.encode(try bundle.kyberPrekey.serialize()),
-                signature: Base64URL.encode(bundle.kyberPrekeySignature)
+                id: Int(bundle.kyberPreKeyId),
+                publicKey: Base64URL.encode(try bundle.kyberPreKeyPublic.serialize()),
+                signature: Base64URL.encode(bundle.kyberPreKeySignature)
             ),
-            oneTimePreKey: try bundle.prekey.map {
+            oneTimePreKey: try bundle.preKeyPublic.map {
                 DevicePublicPreKey(
-                    id: Int(bundle.prekeyId ?? 0),
+                    id: Int(bundle.preKeyId ?? 0),
                     publicKey: Base64URL.encode($0.serialize())
                 )
             }
@@ -166,7 +166,7 @@ final class ChatTransportTests: XCTestCase {
             deviceUuid: device,
             routingId: routing,
             signalDeviceId: 1,
-            identityKey: Base64URL.encode(try bundle.identity.serialize())
+            identityKey: Base64URL.encode(try bundle.identityKey.serialize())
         )
     }
 
