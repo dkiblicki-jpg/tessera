@@ -11,8 +11,10 @@ ChatTransport remote path реализован для текста/receipts и a
 (sender address в EnvelopeFrame, remote identity на receive); remote-contact
 storage/UI добавлены, remote receive проверен two-transport тестом.
 In-process two-server integration test (prekeys + envelope) проходит; live
-networked two-server test с TLS/доменами ещё не реализован. Federation
-signing key пока совпадает с auth JWT key; отдельный ключ нужен до production.
+networked two-server test с TLS/доменами ещё не реализован. On-prem использует
+отдельный federation signing key (`federation-signing.pem`); hosted AWS
+entrypoint пока подписывает auth JWT key. Peer-signed federation responses
+ещё не реализованы.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

@@ -17,9 +17,11 @@ interface RuntimeConfig {
   readonly databaseUrl: string;
   readonly masterKeyPath: string;
   readonly jwtPrivateKeyPath: string;
+  readonly federationJwtPrivateKeyPath: string;
   readonly fieldKeyId: string;
   readonly hmacKeyId: string;
   readonly signingKeyId: string;
+  readonly federationSigningKeyId: string;
   readonly relayInternalDrainUrl: string;
   readonly relayInternalEnqueueUrl: string;
   readonly internalServiceToken: string;
@@ -104,13 +106,19 @@ function additionalOrigins(): string[] {
 function loadConfig(): RuntimeConfig {
   const fingerprints = androidAssetLinkFingerprints();
   const relayDrainUrl = required('RELAY_INTERNAL_DRAIN_URL');
+  const jwtPrivateKeyPath = required('LOCAL_KMS_JWT_PRIVATE_KEY_FILE');
+  const signingKeyId = required('LOCAL_KMS_SIGNING_KEY_ID');
   return {
     databaseUrl: required('DATABASE_URL'),
     masterKeyPath: required('LOCAL_KMS_MASTER_KEY_FILE'),
-    jwtPrivateKeyPath: required('LOCAL_KMS_JWT_PRIVATE_KEY_FILE'),
+    jwtPrivateKeyPath,
+    federationJwtPrivateKeyPath:
+      process.env.LOCAL_KMS_FEDERATION_PRIVATE_KEY_FILE ?? jwtPrivateKeyPath,
     fieldKeyId: required('LOCAL_KMS_FIELD_KEY_ID'),
     hmacKeyId: required('LOCAL_KMS_HMAC_KEY_ID'),
-    signingKeyId: required('LOCAL_KMS_SIGNING_KEY_ID'),
+    signingKeyId,
+    federationSigningKeyId:
+      process.env.LOCAL_KMS_FEDERATION_SIGNING_KEY_ID ?? signingKeyId,
     relayInternalDrainUrl: internalUrl('RELAY_INTERNAL_DRAIN_URL', relayDrainUrl),
     relayInternalEnqueueUrl: internalUrl(
       'RELAY_INTERNAL_ENQUEUE_URL',
@@ -151,6 +159,13 @@ async function main(): Promise<void> {
     fieldKeyId: config.fieldKeyId,
     hmacKeyId: config.hmacKeyId,
     signingKeyId: config.signingKeyId,
+  });
+  const federationKeys = loadLocalKmsFromFiles({
+    masterKeyPath: config.masterKeyPath,
+    jwtPrivateKeyPath: config.federationJwtPrivateKeyPath,
+    fieldKeyId: config.fieldKeyId,
+    hmacKeyId: config.hmacKeyId,
+    signingKeyId: config.federationSigningKeyId,
   });
   const identityConfig = defaultIdentityConfig({
     rpName: config.rpName,
@@ -194,7 +209,7 @@ async function main(): Promise<void> {
   });
   const federation = new FederationService({
     sql,
-    keys,
+    keys: federationKeys,
     ownDomain: identityConfig.rpId,
   });
   const app = buildAuthApp({
@@ -205,6 +220,7 @@ async function main(): Promise<void> {
     internalServiceToken: config.internalServiceToken,
     androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
     federation,
+    federationKeys,
     logger: true,
   });
   registerFederationRoutes(app, {

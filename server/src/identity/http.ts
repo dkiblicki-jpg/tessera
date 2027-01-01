@@ -41,6 +41,7 @@ export interface AuthAppDeps {
   readonly internalServiceToken?: string;
   readonly androidAssetLinkFingerprints?: string[];
   readonly federation?: FederationService;
+  readonly federationKeys?: KeyService;
   readonly logger?: boolean;
 }
 
@@ -307,7 +308,7 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
     federationMetadata(
       deps.config.rpId,
       `${deps.config.publicOrigin.replace(/\/$/u, '')}/_federation/v1`,
-      await deps.keys.jwks(),
+      await (deps.federationKeys ?? deps.keys).jwks(),
     ),
   );
   app.get('/.well-known/assetlinks.json', async (_request, reply) => {

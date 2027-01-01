@@ -20,6 +20,7 @@ import {
   type IdentityEnv,
   type RegisteredAccount,
 } from './identity-support.js';
+import { EphemeralKeyService } from './identity-test-support.js';
 import { SoftwareAuthenticator } from './webauthn-test-support.js';
 
 function codeFromSms(env: IdentityEnv): string {
@@ -630,6 +631,32 @@ describe('auth HTTP API', () => {
       endpoint: `${env.config.publicOrigin}/_federation/v1`,
     });
     expect(response.json().server_keys.keys.length).toBeGreaterThan(0);
+  });
+
+  it('publishes the dedicated federation key when configured', async () => {
+    const federationKeys = new EphemeralKeyService();
+    const separateApp = buildAuthApp({
+      service: env.service,
+      authenticator: deviceAuthenticator,
+      keys: env.keys,
+      federationKeys,
+      config: env.config,
+      logger: false,
+    });
+    await separateApp.ready();
+    try {
+      const response = await separateApp.inject({
+        method: 'GET',
+        url: '/.well-known/tessera-federation.json',
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().server_keys).toEqual(
+        await federationKeys.jwks(),
+      );
+      expect(response.json().server_keys).not.toEqual(await env.keys.jwks());
+    } finally {
+      await separateApp.close();
+    }
   });
 
   it('serves Android asset links for the configured signing certificate', async () => {
