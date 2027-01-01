@@ -129,9 +129,13 @@ fun ChatListContent(chatViewModel: ChatViewModel, state: ChatUiState) {
         AddContactDialog(
             ownRoutingId = state.ownRoutingId,
             onDismiss = { addOpen = false },
-            onAdd = { routingId, name ->
+            onAdd = { routingId, remoteAddress, name ->
                 addOpen = false
-                chatViewModel.addContact(routingId, name)
+                if (remoteAddress.isNotBlank()) {
+                    chatViewModel.addRemoteContact(remoteAddress, name)
+                } else {
+                    chatViewModel.addContact(routingId, name)
+                }
             },
         )
     }
@@ -141,13 +145,17 @@ fun ChatListContent(chatViewModel: ChatViewModel, state: ChatUiState) {
 private fun AddContactDialog(
     ownRoutingId: String?,
     onDismiss: () -> Unit,
-    onAdd: (String, String) -> Unit,
+    onAdd: (String, String, String) -> Unit,
 ) {
     var routingId by rememberSaveable { mutableStateOf("") }
+    var remoteAddress by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { raw ->
-            ContactQR.parse(raw)?.let { routingId = it.take(22) }
+            ContactQR.parse(raw)?.let {
+                routingId = it.take(22)
+                remoteAddress = ""
+            }
         }
     }
     AlertDialog(
@@ -158,13 +166,20 @@ private fun AddContactDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                Text("Ask the other person for their routing id or scan their contact QR. It is not a phone number.")
+                Text("Ask the other person for their routing id/QR, or enter a remote address (localpart@organization-domain).")
                 OutlinedTextField(
                     value = routingId,
                     onValueChange = { routingId = it.trim().take(22) },
                     label = { Text("Routing id (22 characters)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                )
+                OutlinedTextField(
+                    value = remoteAddress,
+                    onValueChange = { remoteAddress = it.trim().lowercase().take(320) },
+                    label = { Text("Remote address (optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(
@@ -203,8 +218,8 @@ private fun AddContactDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onAdd(routingId, name) },
-                enabled = routingId.length == 22,
+                onClick = { onAdd(routingId, remoteAddress, name) },
+                enabled = routingId.length == 22 || remoteAddress.isNotBlank(),
             ) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -286,7 +301,11 @@ fun ChatThreadScreen(chatViewModel: ChatViewModel, state: ChatUiState) {
         }
         Text(contactLabel(contact), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Routing id: ${contact.routingId}",
+            if (contact.remoteAddress != null) {
+                "Remote address: ${contact.remoteAddress}"
+            } else {
+                "Routing id: ${contact.routingId}"
+            },
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -344,10 +363,17 @@ fun ChatThreadScreen(chatViewModel: ChatViewModel, state: ChatUiState) {
             MessageBubble(message, state.attachments[message.id], chatViewModel)
         }
         Spacer(modifier = Modifier.height(4.dp))
-        TextButton(
-            onClick = { picker.launch(arrayOf("*/*")) },
-            enabled = !state.busy && !state.blocked,
-        ) { Text("Attach file (max 4 MB)") }
+        if (contact.remoteAddress == null) {
+            TextButton(
+                onClick = { picker.launch(arrayOf("*/*")) },
+                enabled = !state.busy && !state.blocked,
+            ) { Text("Attach file (max 4 MB)") }
+        } else {
+            Text(
+                "Remote attachments are not supported yet.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft,
@@ -558,6 +584,7 @@ private fun reportAbuse(context: Context, contact: LocalContact) {
 
 private fun contactLabel(contact: LocalContact): String =
     contact.displayName?.takeIf { it.isNotBlank() }
+        ?: contact.remoteAddress
         ?: "Account ${contact.accountId.take(8)}…"
 
 private fun formatTime(epochMillis: Long): String =

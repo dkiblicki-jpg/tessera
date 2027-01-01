@@ -133,6 +133,7 @@ class TesseraDatabase private constructor(
                     signal_device_id INTEGER NOT NULL,
                     display_name TEXT,
                     other_devices TEXT,
+                    remote_address TEXT,
                     created_at INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL
                 )
@@ -281,7 +282,10 @@ class TesseraDatabase private constructor(
                     """.trimIndent(),
                 )
             }
-            if (oldVersion > 6) {
+            if (oldVersion < 7 && newVersion >= 7) {
+                db.execSQL("ALTER TABLE local_contacts ADD COLUMN remote_address TEXT")
+            }
+            if (oldVersion > 7) {
                 throw IllegalStateException(
                     "Unsupported Tessera DB schema upgrade $oldVersion -> $newVersion",
                 )
@@ -329,7 +333,7 @@ class TesseraDatabase private constructor(
             System.loadLibrary("sqlcipher")
         }
 
-        const val SCHEMA_VERSION: Int = 6
+        const val SCHEMA_VERSION: Int = 7
         const val DEFAULT_NAME: String = "tessera.db"
 
         /** Production entry point: requires the hardware-wrapped Keystore DEK. */

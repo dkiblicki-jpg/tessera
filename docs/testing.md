@@ -55,7 +55,7 @@ Passkey/Credential Manager, HTTPS pins/backend flow в app не E2E.
 Android instrumentation на API 37 emulator: **10 core tests + 1 app Compose UI
 test, 0 failures** (включая
 `deleteConversationRemovesOnlyThatConversationAndItsDependents`,
-`localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v6/local_blocks
+`localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v7/local_blocks
 migration; app `ChatUiInstrumentedTest` с fake `ChatBackend` теперь выполняется
 на API 37 после фикса Espresso 3.7.0 и снятия `@SdkSuppress`).
 CI job `android-instrumentation` с API 35 запускает `:core` + `:app` и

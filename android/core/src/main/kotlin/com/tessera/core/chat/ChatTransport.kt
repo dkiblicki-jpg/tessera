@@ -93,7 +93,7 @@ class ChatTransport(
         val resolved = transport.resolveRemotePreKeys(address)
         val devices = resolved.devices.map { device ->
             ChatPeer(
-                accountId = resolved.accountId,
+                accountId = resolved.address,
                 deviceUuid = device.deviceUuid,
                 signalDeviceId = device.bundle.deviceId,
                 routingId = device.routingId,
@@ -537,7 +537,7 @@ class ChatTransport(
                 ) {
                     throw SenderIdentityMismatchException("sender header mismatch")
                 }
-                if (identity.accountId != localAccountId && isBlocked(identity.accountId)) {
+                if (identity.accountId != localAccountId && isBlocked(conversationId)) {
                     // Local block: drop and ack without decrypting or persisting.
                     // The relay still saw the opaque envelope; it is not retained
                     // for an offline device after this ack.
@@ -607,7 +607,7 @@ class ChatTransport(
                 }
                 val attachment = AttachmentCodec.decode(body)
                 val peer = ChatPeer(
-                    accountId = identity.accountId,
+                    accountId = conversationId,
                     deviceUuid = identity.deviceUuid,
                     signalDeviceId = identity.signalDeviceId,
                     routingId = identity.routingId,

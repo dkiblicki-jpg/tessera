@@ -36,6 +36,8 @@ interface ChatBackend {
     fun blockContact(accountId: String)
     fun unblockContact(accountId: String)
     suspend fun resolveContact(routingId: String): ChatPeer
+    suspend fun resolveRemoteContact(address: String): ChatPeer =
+        error("remote contacts are not supported by this backend")
     suspend fun sendMessage(peer: ChatPeer, text: String)
     suspend fun sendAttachment(
         peer: ChatPeer,
@@ -144,6 +146,8 @@ private class AndroidChatBackend(
     override fun unblockContact(accountId: String) = core.contacts.unblock(accountId)
     override suspend fun resolveContact(routingId: String): ChatPeer =
         operationMutex.withLock { chat.resolveContact(routingId) }
+    override suspend fun resolveRemoteContact(address: String): ChatPeer =
+        operationMutex.withLock { chat.resolveRemoteContact(address) }
     override suspend fun sendMessage(peer: ChatPeer, text: String) {
         operationMutex.withLock { chat.sendMessage(peer, text) }
     }

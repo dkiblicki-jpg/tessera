@@ -18,6 +18,7 @@ data class LocalContact(
     val signalDeviceId: Int,
     val displayName: String?,
     val otherDevices: List<ChatPeer> = emptyList(),
+    val remoteAddress: String? = null,
 ) {
     fun toPeer(): ChatPeer = ChatPeer(
         accountId = accountId,
@@ -25,6 +26,7 @@ data class LocalContact(
         signalDeviceId = signalDeviceId,
         routingId = routingId,
         otherDevices = otherDevices,
+        remoteAddress = remoteAddress,
     )
 }
 
@@ -38,8 +40,8 @@ class LocalContacts(
             """
             INSERT INTO local_contacts
                 (account_id, routing_id, device_uuid, signal_device_id,
-                 display_name, other_devices, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 display_name, other_devices, remote_address, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(account_id) DO UPDATE SET
                 routing_id = excluded.routing_id,
                 device_uuid = excluded.device_uuid,
@@ -49,6 +51,7 @@ class LocalContacts(
                     WHEN excluded.other_devices = '[]' THEN local_contacts.other_devices
                     ELSE excluded.other_devices
                 END,
+                remote_address = COALESCE(excluded.remote_address, local_contacts.remote_address),
                 updated_at = excluded.updated_at
             """.trimIndent(),
             arrayOf<Any?>(
@@ -58,6 +61,7 @@ class LocalContacts(
                 peer.signalDeviceId,
                 name,
                 encodeDevices(peer.otherDevices),
+                peer.remoteAddress,
                 clock(),
                 clock(),
             ),
@@ -69,7 +73,7 @@ class LocalContacts(
         database.rawQuery(
             """
             SELECT account_id, routing_id, device_uuid, signal_device_id, display_name,
-                   other_devices
+                   other_devices, remote_address
               FROM local_contacts
              ORDER BY updated_at DESC, account_id ASC
             """.trimIndent(),
@@ -87,6 +91,7 @@ class LocalContacts(
                     } else {
                         decodeDevices(cursor.getString(5))
                     },
+                    remoteAddress = if (cursor.isNull(6)) null else cursor.getString(6),
                 )
             }
         }
@@ -97,7 +102,7 @@ class LocalContacts(
         database.rawQuery(
             """
             SELECT account_id, routing_id, device_uuid, signal_device_id, display_name,
-                   other_devices
+                   other_devices, remote_address
               FROM local_contacts WHERE account_id = ?
             """.trimIndent(),
             arrayOf(accountId),
@@ -114,6 +119,7 @@ class LocalContacts(
                 } else {
                     decodeDevices(cursor.getString(5))
                 },
+                remoteAddress = if (cursor.isNull(6)) null else cursor.getString(6),
             )
         }
     }

@@ -43,7 +43,7 @@ build; Android `:core` — 82 JVM unit-тестов, `:app` — 38 unit-тест
 **Configuration required** без сетевых запросов); instrumentation — **10 core
 тестов, 0 failures на API 37**, включая `deleteConversation`,
 `localBlocksPersistAndAreClearedWithContact` и `purgeAll` (SQLCipher,
-contacts/blocks/conversation/attachment schema **v6**, v1→v6 migration без
+contacts/blocks/conversation/attachment schema **v7**, v1→v7 migration без
 потери сообщений; Keystore tests fail-closed) + 1 Compose UI test
 (API37 локально; CI API35 observed: 10 core + 1 app instrumentation). Chat UI
 покрыт Compose UI test с fake ChatBackend, но real backend/device runtime не

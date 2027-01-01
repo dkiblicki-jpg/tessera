@@ -215,7 +215,7 @@ class ChatTransportTest {
         val peer = fixture.alice.resolveRemoteContact("bob@org-b.example")
         assertEquals("bob@org-b.example", peer.remoteAddress)
         assertEquals("bob@org-b.example", peer.signalAccountId)
-        assertEquals(bobAccount, peer.accountId)
+        assertEquals("bob@org-b.example", peer.accountId)
         assertEquals(1, peer.otherDevices.size)
         assertEquals(3, peer.otherDevices.single().signalDeviceId)
     }

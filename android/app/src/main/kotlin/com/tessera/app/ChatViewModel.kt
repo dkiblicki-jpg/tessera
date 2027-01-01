@@ -141,6 +141,32 @@ class ChatViewModel(
         )
     }
 
+    fun addRemoteContact(address: String, displayName: String) = runOperation {
+        val chat = ensureBackend()
+        val peer = chat.resolveRemoteContact(address.trim())
+        pendingPeers[peer.accountId] = peer
+        chat.upsertContact(peer, displayName)
+        val contacts = chat.contacts()
+        val selected = contacts.first { it.accountId == peer.accountId }
+        val messages = chat.loadMessages(selected.accountId)
+        _state.value = _state.value.copy(
+            ownRoutingId = chat.ownRoutingId,
+            contacts = contacts,
+            conversations = chat.listConversations(),
+            selected = selected,
+            messages = messages,
+            attachments = attachments(chat, messages),
+            safetyNumber = null,
+            safetyNumberScannable = null,
+            identityVerified = false,
+            identityKeyChanged = false,
+            blocked = chat.isBlocked(selected.accountId),
+            busy = false,
+            error = null,
+            notice = "Remote contact added.",
+        )
+    }
+
     fun clearSelection() {
         _state.value = _state.value.copy(
             selected = null,
