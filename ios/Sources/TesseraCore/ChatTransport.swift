@@ -554,16 +554,16 @@ public final class ChatTransport {
         for _ in 0..<count {
             let bundle = try sessions.generatePreKeyBundle()
             signed = DevicePublicPreKey(
-                id: Int(bundle.signedPrekeyId),
-                publicKey: Base64URL.encode(try bundle.signedPrekey.serialize()),
-                signature: Base64URL.encode(bundle.signedPrekeySignature)
+                id: Int(bundle.signedPreKeyId),
+                publicKey: Base64URL.encode(try bundle.signedPreKeyPublic.serialize()),
+                signature: Base64URL.encode(bundle.signedPreKeySignature)
             )
             kyber = DevicePublicPreKey(
-                id: Int(bundle.kyberPrekeyId),
-                publicKey: Base64URL.encode(try bundle.kyberPrekey.serialize()),
-                signature: Base64URL.encode(bundle.kyberPrekeySignature)
+                id: Int(bundle.kyberPreKeyId),
+                publicKey: Base64URL.encode(try bundle.kyberPreKeyPublic.serialize()),
+                signature: Base64URL.encode(bundle.kyberPreKeySignature)
             )
-            if let prekey = bundle.prekey, let id = bundle.prekeyId {
+            if let prekey = bundle.preKeyPublic, let id = bundle.preKeyId {
                 oneTime.append(
                     DevicePublicPreKey(
                         id: Int(id),
@@ -610,11 +610,11 @@ public final class ChatTransport {
                     deviceId: UInt32(identity.signalDeviceId)
                 )
                 let plaintext = try sessions.decrypt(
-                    remote,
                     SignalCiphertext(
                         type: frame.ciphertextType,
                         data: frame.ciphertext
-                    )
+                    ),
+                    from: remote
                 )
                 guard let stored = try sessions.storedIdentityKey(for: remote),
                       Base64URL.encode(stored) == identity.identityKey else {
@@ -789,18 +789,18 @@ public final class ChatTransport {
 
     private func makePreKeyBundle(_ view: PreKeyBundleView) throws -> PreKeyBundle {
         let identity = try IdentityKey(bytes: try Base64URL.decode(view.identityKey))
-        let signed = try PublicKey(bytes: try Base64URL.decode(view.signedPreKey.publicKey))
+        let signed = try PublicKey(try Base64URL.decode(view.signedPreKey.publicKey))
         guard let signedSignature = view.signedPreKey.signature else {
             throw TesseraError.relay("missing signed prekey signature")
         }
-        let kyber = try PublicKey(bytes: try Base64URL.decode(view.kyberPreKey.publicKey))
+        let kyber = try KEMPublicKey(try Base64URL.decode(view.kyberPreKey.publicKey))
         guard let kyberSignature = view.kyberPreKey.signature else {
             throw TesseraError.relay("missing kyber prekey signature")
         }
         let oneTime = try view.oneTimePreKey.map { prekey -> (UInt32, PublicKey) in
             (
                 UInt32(prekey.id),
-                try PublicKey(bytes: try Base64URL.decode(prekey.publicKey))
+                try PublicKey(try Base64URL.decode(prekey.publicKey))
             )
         }
         return try PreKeyBundle(

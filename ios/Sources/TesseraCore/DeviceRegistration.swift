@@ -17,24 +17,24 @@ public final class SignalDeviceRegistrationProvider: DeviceRegistrationProviding
 
     public func registration(attestationToken: String) throws -> [String: Any] {
         let bundle = try signal.generatePreKeyBundle()
-        let signedPrekey = bundle.signedPrekey
-        let kyberPrekey = bundle.kyberPrekey
+        let signedPrekey = bundle.signedPreKeyPublic
+        let kyberPrekey = bundle.kyberPreKeyPublic
         var oneTime = [[String: Any]]()
-        if let prekey = bundle.prekey, let prekeyId = bundle.prekeyId {
+        if let prekey = bundle.preKeyPublic, let prekeyId = bundle.preKeyId {
             oneTime.append([
                 "id": Int(prekeyId),
                 "publicKey": Base64URL.encode(prekey.serialize()),
             ])
         }
         let signed: [String: Any] = [
-            "id": Int(bundle.signedPrekeyId),
+            "id": Int(bundle.signedPreKeyId),
             "publicKey": Base64URL.encode(signedPrekey.serialize()),
-            "signature": Base64URL.encode(bundle.signedPrekeySignature),
+            "signature": Base64URL.encode(bundle.signedPreKeySignature),
         ]
         let kyber: [String: Any] = [
-            "id": Int(bundle.kyberPrekeyId),
+            "id": Int(bundle.kyberPreKeyId),
             "publicKey": Base64URL.encode(kyberPrekey.serialize()),
-            "signature": Base64URL.encode(bundle.kyberPrekeySignature),
+            "signature": Base64URL.encode(bundle.kyberPreKeySignature),
         ]
         let jwk = dpopKey.publicJwk
         guard !jwk.isEmpty else {
@@ -44,7 +44,7 @@ public final class SignalDeviceRegistrationProvider: DeviceRegistrationProviding
             "name": deviceName,
             "platform": platform,
             "dpopJwk": jwk,
-            "identityKey": Base64URL.encode(try bundle.identity.serialize()),
+            "identityKey": Base64URL.encode(try bundle.identityKey.serialize()),
             "registrationId": Int(bundle.registrationId),
             "signedPreKey": signed,
             "kyberPreKey": kyber,
