@@ -35,8 +35,9 @@ class TesseraAuthClientTest {
         store = InMemoryAuthTokenStore()
         server = MockWebServer()
         server.start()
+        val baseUrl = server.url("/").newBuilder().host("localhost").build()
         client = TesseraAuthClient(
-            baseUrl = server.url("/"),
+            baseUrl = baseUrl,
             httpClient = OkHttpClient.Builder().cache(null).build(),
             dpopProofFactory = DpopProofFactory(key, fixedClock),
             tokenStore = store,
@@ -98,7 +99,7 @@ class TesseraAuthClientTest {
     fun completeRegistrationIncludesAttestationToken() = runBlocking {
         var capturedChallenge = "unset"
         val attesting = TesseraAuthClient(
-            baseUrl = server.url("/"),
+            baseUrl = server.url("/").newBuilder().host("localhost").build(),
             httpClient = OkHttpClient.Builder().cache(null).build(),
             dpopProofFactory = DpopProofFactory(key, fixedClock),
             tokenStore = store,
@@ -138,7 +139,7 @@ class TesseraAuthClientTest {
         assertTrue(jwt.verify(ECDSAVerifier(key.publicJwk)))
         val claims = jwt.jwtClaimsSet
         assertEquals("GET", claims.getStringClaim("htm"))
-        assertEquals(server.url("/v1/devices").toString(), claims.getStringClaim("htu"))
+        assertEquals("http://localhost:${server.port}/v1/devices", claims.getStringClaim("htu"))
         assertEquals(
             DpopProofFactory.accessTokenHash("access-1"),
             claims.getStringClaim("ath"),
@@ -192,7 +193,10 @@ class TesseraAuthClientTest {
         val jwt = SignedJWT.parse(proof)
         assertTrue(jwt.verify(ECDSAVerifier(key.publicJwk)))
         assertEquals("POST", jwt.jwtClaimsSet.getStringClaim("htm"))
-        assertEquals(server.url("/v1/auth/token/refresh").toString(), jwt.jwtClaimsSet.getStringClaim("htu"))
+        assertEquals(
+            "http://localhost:${server.port}/v1/auth/token/refresh",
+            jwt.jwtClaimsSet.getStringClaim("htu"),
+        )
         assertNull(jwt.jwtClaimsSet.getClaim("ath"))
         val body = JSONObject(request.body.readUtf8())
         assertEquals("refresh-1", body.getString("refresh_token"))
@@ -497,6 +501,80 @@ class TesseraAuthClientTest {
         assertNull(totpRequest.getHeader("DPoP"))
         val totpBody = JSONObject(totpRequest.body.readUtf8())
         assertEquals("login-ticket", totpBody.getString("ticket"))
+    }
+
+    @Test
+    fun resolvesRemotePreKeysThroughTheHomeServer() = runBlocking {
+        store.save(
+            StoredTokens(
+                "access-1",
+                "refresh-1",
+                fixedClock.instant().epochSecond + 600,
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{
+                  "address":"bob@partner.example",
+                  "domain":"partner.example",
+                  "localpart":"bob",
+                  "account_id":"11111111-1111-4111-8111-111111111111",
+                  "devices":[{
+                    "device_uuid":"22222222-2222-4222-8222-222222222222",
+                    "routing_id":"AAAAAAAAAAAAAAAAAAAAAA",
+                    "bundle":{
+                      "device_id":7,
+                      "registration_id":1234,
+                      "identity_key":"identity",
+                      "signed_prekey":{"id":1,"public_key":"signed","signature":"sig"},
+                      "kyber_prekey":{"id":2,"public_key":"kyber","signature":"sig2"},
+                      "one_time_prekey":null
+                    }
+                  }]
+                }""",
+            ),
+        )
+        val result = client.resolveRemotePreKeys("bob@partner.example")
+        assertEquals("bob@partner.example", result.address)
+        assertEquals("partner.example", result.domain)
+        assertEquals("bob", result.localpart)
+        assertEquals(7, result.devices.single().bundle.deviceId)
+        val request = server.takeRequest()
+        assertEquals("/v1/federation/prekeys?address=bob%40partner.example", request.path)
+        assertEquals("DPoP access-1", request.getHeader("Authorization"))
+        assertTrue(request.getHeader("DPoP")?.isNotBlank() == true)
+    }
+
+    @Test
+    fun sendsRemoteEnvelopeThroughTheHomeServer() = runBlocking {
+        store.save(
+            StoredTokens(
+                "access-1",
+                "refresh-1",
+                fixedClock.instant().epochSecond + 600,
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(201).setBody(
+                """{"envelope_id":"11111111-1111-4111-8111-111111111111","created_at":"2027-01-01T00:00:00Z","expires_at":"2027-01-01T00:01:00Z"}""",
+            ),
+        )
+        val ack = client.sendRemoteEnvelope(
+            address = "bob@partner.example",
+            envelopeId = "11111111-1111-4111-8111-111111111111",
+            recipientRoutingId = "AAAAAAAAAAAAAAAAAAAAAA",
+            ciphertext = byteArrayOf(1, 2, 3),
+            ttlSeconds = 600,
+        )
+        assertEquals("11111111-1111-4111-8111-111111111111", ack.envelopeId)
+        val request = server.takeRequest()
+        assertEquals("/v1/federation/envelopes", request.path)
+        assertEquals("DPoP access-1", request.getHeader("Authorization"))
+        assertTrue(request.getHeader("DPoP")?.isNotBlank() == true)
+        val body = JSONObject(request.body.readUtf8())
+        assertEquals("bob@partner.example", body.getString("recipient_address"))
+        assertEquals("AQID", body.getString("ciphertext"))
+        assertEquals(600, body.getLong("ttl_seconds"))
     }
 
     private fun tokens(access: String, refresh: String): String =

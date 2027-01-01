@@ -14,9 +14,12 @@ import okhttp3.TlsVersion
 import okhttp3.CertificatePinner
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Instant
 import java.time.format.DateTimeParseException
+import java.util.Base64
 
 /**
  * Auth API client for server/src/identity/http.ts.
@@ -50,7 +53,8 @@ class TesseraAuthClient(
         require(
             baseUrl.isHttps ||
                 baseUrl.host == "localhost" ||
-                baseUrl.host == "127.0.0.1",
+                baseUrl.host == "127.0.0.1" ||
+                baseUrl.host == "::1",
         ) {
             "auth base URL must use HTTPS (localhost is allowed for tests)"
         }
@@ -506,6 +510,65 @@ class TesseraAuthClient(
             routingId = requireString(json, "routing_id"),
             bundle = parsePreKeyBundle(json),
             devices = devices,
+        )
+    }
+
+    /**
+     * Resolves active devices and prekey bundles for an address in another
+     * organization through the home server's federation API. The one-time
+     * prekey in each bundle is consumed by the server.
+     */
+    suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet {
+        require(address.contains('@')) { "remote address is invalid" }
+        val encoded = URLEncoder.encode(address.trim(), "UTF-8")
+        val json = authenticated("GET", "/v1/federation/prekeys?address=$encoded", null)
+        val devices = json.optJSONArray("devices")?.let { array ->
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                RemotePreKeyDevice(
+                    deviceUuid = requireString(item, "device_uuid"),
+                    routingId = requireString(item, "routing_id"),
+                    bundle = parsePreKeyBundle(item.getJSONObject("bundle")),
+                )
+            }
+        }.orEmpty()
+        return RemotePreKeySet(
+            address = requireString(json, "address"),
+            domain = requireString(json, "domain"),
+            localpart = requireString(json, "localpart"),
+            accountId = requireString(json, "account_id"),
+            devices = devices,
+        )
+    }
+
+    /**
+     * Sends an opaque Signal ciphertext for a remote address through the home
+     * server's signed federation path.
+     */
+    suspend fun sendRemoteEnvelope(
+        address: String,
+        envelopeId: String,
+        recipientRoutingId: String,
+        ciphertext: ByteArray,
+        ttlSeconds: Long = 7 * 24 * 60 * 60,
+    ): RemoteEnvelopeAck {
+        require(address.contains('@')) { "remote address is invalid" }
+        require(envelopeId.isNotBlank()) { "envelope id is required" }
+        require(ttlSeconds in 60..(7 * 24 * 60 * 60)) { "ttl is invalid" }
+        val body = JSONObject()
+            .put("recipient_address", address.trim())
+            .put("id", envelopeId)
+            .put("recipient_routing_id", recipientRoutingId)
+            .put(
+                "ciphertext",
+                Base64.getUrlEncoder().withoutPadding().encodeToString(ciphertext),
+            )
+            .put("ttl_seconds", ttlSeconds)
+        val json = authenticated("POST", "/v1/federation/envelopes", body)
+        return RemoteEnvelopeAck(
+            envelopeId = requireString(json, "envelope_id"),
+            createdAt = requireString(json, "created_at"),
+            expiresAt = requireString(json, "expires_at"),
         )
     }
 
