@@ -319,6 +319,124 @@ class ChatTransportTest {
     }
 
     @Test
+    fun remoteMessageIsDeliveredAndAuthenticatedAcrossTransports() = runBlocking {
+        val relay = FakeRelay()
+        val bobRelay = relay.transport(bobRouting)
+        val aliceSessions = sessions(aliceAccount, 1)
+        val bobSessions = sessions(bobAccount, 2)
+        val aliceIdentity = DeviceIdentityView(
+            accountId = aliceAccount,
+            deviceUuid = aliceDevice,
+            routingId = aliceRouting,
+            signalDeviceId = 1,
+            identityKey = identityKey(aliceSessions),
+        )
+        val bobBundle = serverBundle(bobSessions)
+        val dummyResolved = ResolvedPreKeyBundle(
+            accountId = bobAccount,
+            deviceUuid = bobDevice,
+            routingId = bobRouting,
+            bundle = bobBundle,
+        )
+        val emptyDirectory = FakeDirectory(
+            identities = emptyMap(),
+            bundles = emptyMap(),
+            resolved = dummyResolved,
+        )
+        val aliceRemote = object : RemoteFederationTransport {
+            override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet =
+                RemotePreKeySet(
+                    address = address,
+                    domain = "org-b.example",
+                    localpart = "bob",
+                    accountId = bobAccount,
+                    devices = listOf(
+                        RemotePreKeyDevice(bobDevice, bobRouting, bobBundle),
+                    ),
+                )
+
+            override suspend fun sendRemoteEnvelope(
+                address: String,
+                envelopeId: String,
+                recipientRoutingId: String,
+                ciphertext: ByteArray,
+                ttlSeconds: Long,
+            ): RemoteEnvelopeAck {
+                bobRelay.uploadEnvelope(
+                    id = envelopeId,
+                    recipientRoutingId = recipientRoutingId,
+                    ciphertext = ciphertext,
+                    ttlSeconds = ttlSeconds.toInt(),
+                )
+                return RemoteEnvelopeAck(envelopeId, "created", "expires")
+            }
+
+            override suspend fun getRemoteDeviceIdentity(
+                address: String,
+                deviceUuid: String,
+            ): DeviceIdentityView = error("unused")
+        }
+        val bobRemote = object : RemoteFederationTransport {
+            override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet =
+                error("unused")
+
+            override suspend fun sendRemoteEnvelope(
+                address: String,
+                envelopeId: String,
+                recipientRoutingId: String,
+                ciphertext: ByteArray,
+                ttlSeconds: Long,
+            ): RemoteEnvelopeAck = error("unused")
+
+            override suspend fun getRemoteDeviceIdentity(
+                address: String,
+                deviceUuid: String,
+            ): DeviceIdentityView = aliceIdentity
+        }
+        val alice = ChatTransport(
+            directory = emptyDirectory,
+            relay = relay.transport(aliceRouting),
+            history = FakeHistory(),
+            sessions = aliceSessions,
+            localAccountId = aliceAccount,
+            localDeviceId = 1,
+            localDeviceUuid = aliceDevice,
+            localRoutingId = aliceRouting,
+            clock = { now },
+            newId = { UUID.randomUUID().toString() },
+            remote = aliceRemote,
+            localAddress = "alice@org-a.example",
+        )
+        val bob = ChatTransport(
+            directory = emptyDirectory,
+            relay = bobRelay,
+            history = FakeHistory(),
+            sessions = bobSessions,
+            localAccountId = bobAccount,
+            localDeviceId = 2,
+            localDeviceUuid = bobDevice,
+            localRoutingId = bobRouting,
+            clock = { now },
+            newId = { UUID.randomUUID().toString() },
+            remote = bobRemote,
+        )
+        val peer = ChatPeer(
+            accountId = "bob@org-b.example",
+            deviceUuid = bobDevice,
+            signalDeviceId = 2,
+            routingId = bobRouting,
+            preKeyBundle = bobBundle,
+            remoteAddress = "bob@org-b.example",
+        )
+        alice.sendMessage(peer, "remote hello")
+        val result = bob.receive()
+        assertEquals(1, result.messages.size)
+        assertEquals("remote hello", result.messages.single().body)
+        assertEquals("alice@org-a.example", result.messages.single().peer.remoteAddress)
+        assertEquals("alice@org-a.example", result.messages.single().peer.accountId)
+    }
+
+    @Test
     fun blockedSenderIsAckedAndDroppedBeforeDecryption() = runBlocking {
         val fixture = fixture(bobBlocked = { it == aliceAccount })
         val bobPeer = ChatPeer(bobAccount, bobDevice, 2, bobRouting)

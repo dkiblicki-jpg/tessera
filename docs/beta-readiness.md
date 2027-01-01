@@ -35,7 +35,7 @@ for beta; they are v1.1, not beta blockers.
 - Server: TypeScript/Fastify auth + relay + push core; tests and typecheck;
   migrations 001–006; passkey/recovery/device/label management; attestation
   replay cache and challenge binding; no relay envelope backup.
-- Android: core + app; 83 core and 38 app JVM tests; 10 core instrumentation
+- Android: core + app; 84 core and 38 app JVM tests; 10 core instrumentation
   tests + 1 app Compose UI test observed on API37; release AAB/APK built;
   CycloneDX SBOM (169 components).
 - Android/iOS: local block and a user-initiated support-email abuse report
