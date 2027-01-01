@@ -10,6 +10,7 @@ import { loadLocalKmsFromFiles } from './identity/local-kms-file.js';
 import { AdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/http.js';
 import { FederationService } from './federation/service.js';
+import { registerFederationRoutes } from './federation/http.js';
 
 interface RuntimeConfig {
   readonly databaseUrl: string;
@@ -173,7 +174,12 @@ async function main(): Promise<void> {
     androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
     logger: true,
   });
-  const federation = new FederationService({ sql });
+  const federation = new FederationService({
+    sql,
+    keys,
+    ownDomain: identityConfig.rpId,
+  });
+  registerFederationRoutes(app, { federation, identity: service });
   const admin = new AdminService({
     sql,
     keys,
@@ -189,6 +195,7 @@ async function main(): Promise<void> {
   const cleanup = async (): Promise<void> => {
     try {
       await sql.query(`DELETE FROM dpop_replays WHERE expires_at <= now()`);
+      await sql.query(`DELETE FROM federation_replays WHERE expires_at <= now()`);
       await sql.query(
         `DELETE FROM sms_challenges WHERE expires_at < now() - interval '1 day'`,
       );

@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+import { createLocalJWKSet } from 'jose';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DeviceAuthenticator } from '../src/auth.js';
+import { registerFederationRoutes } from '../src/federation/http.js';
+import { FederationService, federationMetadata } from '../src/federation/service.js';
+import { buildAuthApp } from '../src/identity/http.js';
+import { sha256 } from '../src/identity/util.js';
+import { createIdentityEnv } from './identity-support.js';
+
+describe('federation resolve HTTP API', () => {
+  let env: Awaited<ReturnType<typeof createIdentityEnv>>;
+  let app: ReturnType<typeof buildAuthApp>;
+
+  beforeAll(async () => {
+    env = await createIdentityEnv();
+    const invite = await env.service.createInvite('alice', env.clock.now);
+    await env.service.redeemInvite(invite.code, env.clock.now);
+
+    const metadata = federationMetadata(
+      'sender.example',
+      'https://sender.example/_federation/v1',
+      await env.keys.jwks(),
+    );
+    const federation = new FederationService({
+      sql: env.sql,
+      fetchImpl: async () =>
+        new Response(JSON.stringify(metadata), { status: 200 }),
+      now: () => env.clock.now,
+    });
+    await federation.addPeer('sender.example');
+    const authenticator = new DeviceAuthenticator({
+      jwks: createLocalJWKSet(await env.keys.jwks()),
+      issuer: env.config.issuer,
+      audience: env.config.audience,
+      publicOrigin: env.config.publicOrigin,
+      replayStore: env.replay,
+      now: () => env.clock.now,
+    });
+    app = buildAuthApp({
+      service: env.service,
+      authenticator,
+      keys: env.keys,
+      config: env.config,
+      logger: false,
+    });
+    registerFederationRoutes(app, { federation, identity: env.service });
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await env.close();
+  });
+
+  async function signedRequest(localpart: string) {
+    const body = { localpart };
+    const iat = Math.floor(env.clock.now.getTime() / 1000);
+    const jti = randomUUID();
+    const token = await env.keys.signJwt({
+      protectedHeader: { typ: 'federation+jwt' },
+      payload: {
+        iss: 'sender.example',
+        sub: 'sender.example',
+        aud: 'tessera-federation',
+        iat,
+        exp: iat + 60,
+        jti,
+        method: 'POST',
+        path: '/_federation/v1/resolve',
+        body_sha256: sha256(Buffer.from(JSON.stringify(body), 'utf8')).toString('base64url'),
+      },
+    });
+    return app.inject({
+      method: 'POST',
+      url: '/_federation/v1/resolve',
+      headers: { authorization: `Federation ${token}` },
+      payload: body,
+    });
+  }
+
+  it('resolves an allowlisted peer address', async () => {
+    const response = await signedRequest('alice');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      address: 'alice@auth.test',
+      domain: 'auth.test',
+      localpart: 'alice',
+      status: 'pending',
+    });
+    expect(response.json().account_id).toBeTypeOf('string');
+  });
+
+  it('rejects a reused signed request and an unknown address', async () => {
+    const first = await signedRequest('unknown');
+    expect(first.statusCode).toBe(404);
+
+    const now = Math.floor(env.clock.now.getTime() / 1000);
+    const body = { localpart: 'alice' };
+    const jti = randomUUID();
+    const token = await env.keys.signJwt({
+      protectedHeader: { typ: 'federation+jwt' },
+      payload: {
+        iss: 'sender.example',
+        sub: 'sender.example',
+        aud: 'tessera-federation',
+        iat: now,
+        exp: now + 60,
+        jti,
+        method: 'POST',
+        path: '/_federation/v1/resolve',
+        body_sha256: sha256(Buffer.from(JSON.stringify(body), 'utf8')).toString('base64url'),
+      },
+    });
+    const request = () =>
+      app.inject({
+        method: 'POST',
+        url: '/_federation/v1/resolve',
+        headers: { authorization: `Federation ${token}` },
+        payload: body,
+      });
+    expect((await request()).statusCode).toBe(200);
+    expect((await request()).statusCode).toBe(401);
+  });
+});

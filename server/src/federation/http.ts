@@ -1,0 +1,57 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import type { IdentityService } from '../identity/service.js';
+import type { FederationService } from './service.js';
+
+const ResolveBodySchema = z.object({
+  localpart: z.string().min(1).max(64),
+});
+
+const RESOLVE_PATH = '/_federation/v1/resolve';
+
+export function registerFederationRoutes(
+  app: FastifyInstance,
+  deps: {
+    federation: FederationService;
+    identity: IdentityService;
+  },
+): void {
+  app.post(RESOLVE_PATH, async (request, reply) => {
+    const body = request.body;
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    const parsed = ResolveBodySchema.safeParse(body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    try {
+      await deps.federation.verifyIncoming(
+        request.headers.authorization,
+        'POST',
+        RESOLVE_PATH,
+        body,
+      );
+      const address = await deps.identity.resolveAddress(parsed.data.localpart);
+      return reply.code(200).send(address);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'address_not_found') {
+        return reply.code(404).send({ error: 'address_not_found' });
+      }
+      if (
+        message.startsWith('federation_auth_') ||
+        message === 'federation_replay' ||
+        message === 'federation_request_mismatch' ||
+        message === 'federation_body_mismatch'
+      ) {
+        return reply.code(401).send({ error: 'federation_unauthorized' });
+      }
+      if (message === 'federation_peer_not_allowed') {
+        return reply.code(403).send({ error: 'federation_not_allowed' });
+      }
+      request.log.warn({ error: message }, 'federation resolve failed');
+      return reply.code(500).send({ error: 'federation_error' });
+    }
+  });
+}

@@ -2646,6 +2646,47 @@ export class IdentityService {
   }
 
   /**
+   * Resolve an organization-local address for an allowlisted federation peer.
+   * Only the address, account id and account status are exposed; phone/name
+   * and key material are deliberately not part of this response.
+   */
+  async resolveAddress(
+    localpartInput: string,
+  ): Promise<{
+    address: string;
+    domain: string;
+    localpart: string;
+    account_id: string;
+    status: string;
+  }> {
+    const localpart = localpartInput.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u.test(localpart)) {
+      throw new IdentityNotFoundError('address_not_found');
+    }
+    const rows = await this.deps.sql.query<{
+      id: string;
+      localpart: string;
+      status: string;
+    }>(
+      `SELECT id, localpart, status FROM accounts
+        WHERE lower(localpart) = $1`,
+      [localpart],
+    );
+    const account = rows.rows[0];
+    if (account === undefined) {
+      throw new IdentityNotFoundError('address_not_found');
+    }
+    const domain = this.deps.config.rpId;
+    return {
+      address: `${account.localpart}@${domain}`,
+      domain,
+      localpart: account.localpart,
+      account_id: account.id,
+      status: account.status,
+    };
+  }
+
+  /**
    * Manual contact pairing: resolve a device by its opaque routing id and
    * return the same prekey bundle plus the account/device identifiers needed
    * to build a libsignal address. No phone/name/contact list is involved.

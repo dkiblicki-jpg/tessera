@@ -5,6 +5,8 @@ import {
 } from '@aws-sdk/client-secrets-manager';
 import { createLocalJWKSet } from 'jose';
 import { buildAuthApp } from './identity/http.js';
+import { FederationService } from './federation/service.js';
+import { registerFederationRoutes } from './federation/http.js';
 import { AwsKmsKeyService } from './identity/aws-kms.js';
 import {
   AppAttestVerifier,
@@ -253,10 +255,17 @@ async function main(): Promise<void> {
     androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
     logger: true,
   });
+  const federation = new FederationService({
+    sql,
+    keys,
+    ownDomain: identityConfig.rpId,
+  });
+  registerFederationRoutes(app, { federation, identity: service });
 
   const cleanup = async (): Promise<void> => {
     try {
       await sql.query(`DELETE FROM dpop_replays WHERE expires_at <= now()`);
+      await sql.query(`DELETE FROM federation_replays WHERE expires_at <= now()`);
       await sql.query(
         `DELETE FROM sms_challenges WHERE expires_at < now() - interval '1 day'`,
       );

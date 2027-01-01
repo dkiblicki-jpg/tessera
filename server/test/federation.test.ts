@@ -40,6 +40,64 @@ describe('FederationService discovery allowlist', () => {
     }
   });
 
+  it('signs an allowlisted resolve request and rejects replay', async () => {
+    const env = await createIdentityEnv();
+    try {
+      const serverKeys = await env.keys.jwks();
+      const metadataFor = (domain: string) =>
+        federationMetadata(domain, `https://${domain}/_federation/v1`, serverKeys);
+      let capturedAuthorization = '';
+      const federation = new FederationService({
+        sql: env.sql,
+        keys: env.keys,
+        ownDomain: 'sender.example',
+        now: () => env.clock.now,
+        fetchImpl: async (input, init) => {
+          const url = String(input);
+          if (url.endsWith('/.well-known/tessera-federation.json')) {
+            const domain = new URL(url).hostname;
+            return new Response(JSON.stringify(metadataFor(domain)), { status: 200 });
+          }
+          capturedAuthorization = new Headers(init?.headers).get('authorization') ?? '';
+          return new Response(
+            JSON.stringify({
+              address: 'alice@partner.example',
+              domain: 'partner.example',
+              localpart: 'alice',
+              account_id: 'acc-1',
+              status: 'active',
+            }),
+            { status: 200 },
+          );
+        },
+      });
+      await federation.addPeer('partner.example');
+      await federation.addPeer('sender.example');
+      const resolved = await federation.resolvePeer('partner.example', 'alice');
+      expect(resolved.account_id).toBe('acc-1');
+      expect(capturedAuthorization).toMatch(/^Federation /);
+
+      await expect(
+        federation.verifyIncoming(
+          capturedAuthorization,
+          'POST',
+          '/_federation/v1/resolve',
+          { localpart: 'alice' },
+        ),
+      ).resolves.toEqual({ sender: 'sender.example' });
+      await expect(
+        federation.verifyIncoming(
+          capturedAuthorization,
+          'POST',
+          '/_federation/v1/resolve',
+          { localpart: 'alice' },
+        ),
+      ).rejects.toThrow('federation_replay');
+    } finally {
+      await env.close();
+    }
+  });
+
   it('rejects invalid domains and mismatched metadata', async () => {
     const env = await createIdentityEnv();
     try {

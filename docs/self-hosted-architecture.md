@@ -175,8 +175,9 @@ Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
 - интерфейс `KeyService` уже есть; добавлен `LocalKmsKeyService` (field
   encryption/HMAC/ES256 JWT, unit tests) + загрузчик файлов master/private;
   новый `onprem-auth-main` использует его и invite-only. Старый `auth-main`
-  всё ещё AWS-режим; Android enrollment/admin UI/Key Attestation/federation
-  ещё не подключены;
+  всё ещё AWS-режим; Android runtime enrollment, admin UI, federation
+  discovery и signed address resolve подключены; Android Key Attestation,
+  prekey/envelope/receipt forwarding ещё не подключены;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;

@@ -1,3 +1,13 @@
+import { randomUUID } from 'node:crypto';
+import {
+  createLocalJWKSet,
+  decodeJwt,
+  jwtVerify,
+  type JWK,
+} from 'jose';
+import { z } from 'zod';
+import type { KeyService } from '../identity/kms.js';
+import { sha256 } from '../identity/util.js';
 import type { Sql } from '../sql.js';
 
 export interface FederationMetadata {
@@ -17,23 +27,54 @@ export interface FederationPeer extends Record<string, unknown> {
   readonly created_at: Date | string;
 }
 
+export interface ResolvedAddress {
+  readonly address: string;
+  readonly domain: string;
+  readonly localpart: string;
+  readonly account_id: string;
+  readonly status: string;
+}
+
 const DOMAIN_PATTERN =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u;
 const FEDERATION_VERSION = 'tessera-federation/1';
+const FEDERATION_AUDIENCE = 'tessera-federation';
 const MAX_METADATA_BYTES = 1_000_000;
+const RESOLVE_PATH = '/_federation/v1/resolve';
+const LOCALPART_PATTERN = /^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u;
+
+const FederationClaimsSchema = z.object({
+  iss: z.string(),
+  sub: z.string(),
+  aud: z.union([z.string(), z.array(z.string())]),
+  iat: z.number().int(),
+  exp: z.number().int(),
+  jti: z.string().min(16),
+  method: z.string(),
+  path: z.string(),
+  body_sha256: z.string().min(20),
+  peer: z.string().optional(),
+});
 
 /**
- * Discovery and allowlist for federation v1. It deliberately does not perform
- * address/prekey/envelope exchange yet; those operations must first pass the
- * same allowlist and signed-request checks in a later slice.
+ * Federation v1 discovery, allowlist and authenticated address resolution.
+ * Discovery alone is not trust: every future prekey/envelope/receipt exchange
+ * must pass verifyIncoming and the allowlist.
  */
 export class FederationService {
+  private readonly now: () => Date;
+
   constructor(
     private readonly deps: {
       sql: Sql;
       fetchImpl?: typeof fetch;
+      keys?: KeyService;
+      ownDomain?: string;
+      now?: () => Date;
     },
-  ) {}
+  ) {
+    this.now = deps.now ?? (() => new Date());
+  }
 
   async discover(domainInput: string): Promise<FederationMetadata> {
     const domain = normalizeDomain(domainInput);
@@ -61,8 +102,7 @@ export class FederationService {
     } catch {
       throw new Error('federation_metadata_invalid');
     }
-    const metadata = validateMetadata(parsed, domain);
-    return metadata;
+    return validateMetadata(parsed, domain);
   }
 
   async addPeer(domainInput: string): Promise<FederationPeer> {
@@ -102,6 +142,162 @@ export class FederationService {
       [domain],
     );
   }
+
+  /**
+   * Resolve a remote address through an allowlisted peer. The request is
+   * signed by this organization's server key; the response is accepted over
+   * TLS from the allowlisted endpoint (response signing is a follow-up).
+   */
+  async resolvePeer(
+    peerDomainInput: string,
+    localpartInput: string,
+  ): Promise<ResolvedAddress> {
+    const peerDomain = normalizeDomain(peerDomainInput);
+    const localpart = normalizeLocalpart(localpartInput);
+    const peer = await this.getAllowedPeer(peerDomain);
+    const body = { localpart };
+    const token = await this.signRequest(peerDomain, 'POST', RESOLVE_PATH, body);
+    const fetchImpl = this.deps.fetchImpl ?? fetch;
+    let response: Response;
+    try {
+      response = await fetchImpl(`${peer.endpoint.replace(/\/$/u, '')}/resolve`, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          authorization: `Federation ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(5_000),
+      });
+    } catch {
+      throw new Error('federation_resolve_failed');
+    }
+    if (!response.ok) throw new Error('federation_resolve_failed');
+    const raw = (await response.json()) as Partial<ResolvedAddress>;
+    if (
+      typeof raw.address !== 'string' ||
+      typeof raw.domain !== 'string' ||
+      typeof raw.localpart !== 'string' ||
+      typeof raw.account_id !== 'string' ||
+      typeof raw.status !== 'string' ||
+      raw.domain !== peerDomain ||
+      raw.localpart !== localpart
+    ) {
+      throw new Error('federation_resolve_invalid');
+    }
+    return raw as ResolvedAddress;
+  }
+
+  /**
+   * Verify an inbound signed federation request against the allowlist. The
+   * JWT body hash binds the method/path/body; the JTI is one-shot.
+   */
+  async verifyIncoming(
+    authorization: string | undefined,
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<{ sender: string }> {
+    const match = /^Federation ([A-Za-z0-9._~+/=-]+)$/u.exec(authorization ?? '');
+    if (match?.[1] === undefined) throw new Error('federation_auth_missing');
+    const token = match[1];
+    let unverified: { iss?: unknown };
+    try {
+      unverified = decodeJwt(token) as { iss?: unknown };
+    } catch {
+      throw new Error('federation_auth_invalid');
+    }
+    if (typeof unverified.iss !== 'string') {
+      throw new Error('federation_auth_invalid');
+    }
+    const sender = normalizeDomain(unverified.iss);
+    const peer = await this.getAllowedPeer(sender);
+    let claims: z.infer<typeof FederationClaimsSchema>;
+    try {
+      const verified = await jwtVerify(
+        token,
+        createLocalJWKSet({
+          keys: peer.server_keys.keys as unknown as JWK[],
+        }),
+        {
+          issuer: sender,
+          audience: FEDERATION_AUDIENCE,
+          typ: 'federation+jwt',
+          algorithms: ['ES256'],
+          clockTolerance: 5,
+          currentDate: this.now(),
+        },
+      );
+      claims = FederationClaimsSchema.parse(verified.payload);
+    } catch {
+      throw new Error('federation_auth_invalid');
+    }
+    if (claims.method !== method || claims.path !== path) {
+      throw new Error('federation_request_mismatch');
+    }
+    const bodyHash = sha256(
+      Buffer.from(JSON.stringify(body), 'utf8'),
+    ).toString('base64url');
+    if (claims.body_sha256 !== bodyHash) {
+      throw new Error('federation_body_mismatch');
+    }
+    const now = this.now();
+    if (claims.exp * 1000 <= now.getTime()) throw new Error('federation_auth_expired');
+    const replay = await this.deps.sql.query(
+      `INSERT INTO federation_replays (jti_hash, expires_at)
+       VALUES ($1, $2)
+       ON CONFLICT (jti_hash) DO NOTHING
+       RETURNING jti_hash`,
+      [sha256(claims.jti), new Date(claims.exp * 1000)],
+    );
+    if (replay.rows.length === 0) throw new Error('federation_replay');
+    return { sender };
+  }
+
+  private async getAllowedPeer(domain: string): Promise<FederationPeer> {
+    const rows = await this.deps.sql.query<FederationPeer>(
+      `SELECT domain, endpoint, server_keys, allowed, discovered_at, created_at
+         FROM federation_peers
+        WHERE domain = $1 AND allowed = true`,
+      [domain],
+    );
+    const peer = rows.rows[0];
+    if (peer === undefined) throw new Error('federation_peer_not_allowed');
+    return peer;
+  }
+
+  private async signRequest(
+    peerDomain: string,
+    method: string,
+    path: string,
+    body: unknown,
+  ): Promise<string> {
+    if (this.deps.keys === undefined || this.deps.ownDomain === undefined) {
+      throw new Error('federation_signing_unavailable');
+    }
+    const now = this.now();
+    const iat = Math.floor(now.getTime() / 1000);
+    const jti = randomUUID();
+    return this.deps.keys.signJwt({
+      protectedHeader: { typ: 'federation+jwt' },
+      payload: {
+        iss: this.deps.ownDomain,
+        sub: this.deps.ownDomain,
+        aud: FEDERATION_AUDIENCE,
+        iat,
+        exp: iat + 60,
+        jti,
+        method,
+        path,
+        peer: peerDomain,
+        body_sha256: sha256(
+          Buffer.from(JSON.stringify(body), 'utf8'),
+        ).toString('base64url'),
+      },
+    });
+  }
 }
 
 export function federationMetadata(
@@ -124,6 +320,14 @@ function normalizeDomain(input: string): string {
     throw new Error('federation_domain_invalid');
   }
   return domain;
+}
+
+function normalizeLocalpart(input: string): string {
+  const localpart = input.trim().toLowerCase();
+  if (!LOCALPART_PATTERN.test(localpart)) {
+    throw new Error('federation_localpart_invalid');
+  }
+  return localpart;
 }
 
 function validateMetadata(value: unknown, expectedDomain: string): FederationMetadata {

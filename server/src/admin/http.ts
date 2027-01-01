@@ -368,7 +368,7 @@ function federationPage(
 <label>Peer domain <input name="domain" type="text" placeholder="partner.example.org" required></label>
 <button type="submit">Discover and allow</button>
 </form>
-<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Address resolution and message forwarding are not implemented in this pilot slice.</p>
+<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Signed address resolution is available; message forwarding is not implemented in this pilot slice.</p>
 <table><thead><tr><th>Domain</th><th>Endpoint</th><th>Server key IDs</th><th>Status</th><th>Discovered</th><th></th></tr></thead>
 <tbody>${rows || '<tr><td colspan="6">No federation peers yet.</td></tr>'}</tbody></table>`;
 }
