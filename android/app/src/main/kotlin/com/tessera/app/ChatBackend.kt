@@ -86,11 +86,14 @@ class AndroidChatBackendFactory(
             preferences.saveDeviceIdentity(deviceUuid, routingId)
         }
         val relay = core.newRelayClient(config.baseUrl, config.pins, authClient)
+        val localAddress = runCatching { authClient.getOwnAddress().address }.getOrNull()
         val chat = core.newChatTransport(
             directory = authClient,
             relay = relay,
             localDeviceUuid = deviceUuid,
             localRoutingId = routingId,
+            remote = authClient,
+            localAddress = localAddress,
             ownDevices = {
                 authClient.listDevices()
                     .filter { it.status == "active" && !it.current }

@@ -54,6 +54,7 @@ object SyncCodec {
         .put("device_uuid", peer.deviceUuid)
         .put("signal_device_id", peer.signalDeviceId)
         .put("routing_id", peer.routingId)
+        .apply { peer.remoteAddress?.let { put("remote_address", it) } }
         .put(
             "other_devices",
             JSONArray().also { array ->
@@ -63,7 +64,10 @@ object SyncCodec {
                             .put("account_id", other.accountId)
                             .put("device_uuid", other.deviceUuid)
                             .put("signal_device_id", other.signalDeviceId)
-                            .put("routing_id", other.routingId),
+                            .put("routing_id", other.routingId)
+                            .apply {
+                                other.remoteAddress?.let { put("remote_address", it) }
+                            },
                     )
                 }
             },
@@ -82,6 +86,8 @@ object SyncCodec {
                 deviceUuid = item.getString("device_uuid"),
                 signalDeviceId = id,
                 routingId = item.getString("routing_id"),
+                remoteAddress = item.optString("remote_address")
+                    .takeIf { it.isNotBlank() },
             )
         }
         return ChatPeer(
@@ -90,6 +96,7 @@ object SyncCodec {
             signalDeviceId = signalDeviceId,
             routingId = json.getString("routing_id"),
             otherDevices = otherDevices,
+            remoteAddress = json.optString("remote_address").takeIf { it.isNotBlank() },
         )
     }
 }

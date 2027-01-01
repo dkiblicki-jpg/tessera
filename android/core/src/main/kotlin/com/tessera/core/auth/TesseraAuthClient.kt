@@ -42,7 +42,7 @@ class TesseraAuthClient(
     private val tokenStore: AuthTokenStore,
     private val clock: Clock = Clock.systemUTC(),
     private val attestationProvider: AttestationProvider = AttestationProvider { _ -> null },
-) : RefreshingAccessTokenProvider, PreKeyDirectory {
+) : RefreshingAccessTokenProvider, PreKeyDirectory, RemoteFederationTransport {
     private val refreshLock = Mutex()
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -486,7 +486,7 @@ class TesseraAuthClient(
     }
 
     /** Resolves a remote device identity without consuming a one-time prekey. */
-    suspend fun getRemoteDeviceIdentity(
+    override suspend fun getRemoteDeviceIdentity(
         address: String,
         deviceUuid: String,
     ): DeviceIdentityView {
@@ -549,7 +549,7 @@ class TesseraAuthClient(
      * organization through the home server's federation API. The one-time
      * prekey in each bundle is consumed by the server.
      */
-    suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet {
+    override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet {
         require(address.contains('@')) { "remote address is invalid" }
         val encoded = URLEncoder.encode(address.trim(), "UTF-8")
         val json = authenticated("GET", "/v1/federation/prekeys?address=$encoded", null)
@@ -576,12 +576,12 @@ class TesseraAuthClient(
      * Sends an opaque Signal ciphertext for a remote address through the home
      * server's signed federation path.
      */
-    suspend fun sendRemoteEnvelope(
+    override suspend fun sendRemoteEnvelope(
         address: String,
         envelopeId: String,
         recipientRoutingId: String,
         ciphertext: ByteArray,
-        ttlSeconds: Long = 7 * 24 * 60 * 60,
+        ttlSeconds: Long,
     ): RemoteEnvelopeAck {
         require(address.contains('@')) { "remote address is invalid" }
         require(envelopeId.isNotBlank()) { "envelope id is required" }

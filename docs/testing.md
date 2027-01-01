@@ -17,7 +17,7 @@ and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.
 device rename/passkey HTTP routes are covered by
 [HTTP route evidence](evidence/2026-12-31-http-device-passkey-routes.md). Local
 KMS field/HMAC/JWT adapters are covered by `test/local-kms.test.ts`; invite-only onboarding is covered by `test/invite-onboarding.test.ts` and the HTTP invite route test.
-Android `:core` unit tests: 79 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
+Android `:core` unit tests: 82 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
 AuthApi/device registration, prekey/resolve/upload/device identity, SMS
 lost-TOTP fallback client, TOTP/Argon2,
 relay + 401 token refresh, retention, libsignal session store/server-bundle
@@ -122,7 +122,7 @@ SwiftUI app + app unit tests, unsigned simulator) **observed green 2027-01-01**:
 | `server/test/twilio-sms.test.ts` | Twilio form/auth, отсутствие разбора/логирования тела |
 | `server/test/webauthn-smoke.test.ts` | реальные CBOR/DER WebAuthn ответы проходят SimpleWebAuthn |
 
-Android: `android/core/src/test` + `android/app/src/test` (18 файлов, 117
+Android: `android/core/src/test` + `android/app/src/test` (18 файлов, 120
 тестов). Не подтверждено: Android chat UI runtime/E2E, real server WS wake,
 app passkey/HTTP E2E, iOS UI/device tests (simulator CI green), packet capture, pinning на реальном устройстве, background
 purge, physical device/StrongBox, MASVS/MASTG, pentest, privacy review,

@@ -8,6 +8,10 @@ import com.tessera.core.auth.OwnDevice
 import com.tessera.core.auth.PublicPreKey
 import com.tessera.core.auth.ResolvedDevice
 import com.tessera.core.auth.ResolvedPreKeyBundle
+import com.tessera.core.auth.RemoteEnvelopeAck
+import com.tessera.core.auth.RemoteFederationTransport
+import com.tessera.core.auth.RemotePreKeyDevice
+import com.tessera.core.auth.RemotePreKeySet
 import com.tessera.core.relay.EnvelopeTransport
 import com.tessera.core.relay.RelayAccepted
 import com.tessera.core.relay.RelayEnvelope
@@ -58,6 +62,8 @@ class ChatTransportTest {
         bob2NewId: () -> String = { "envelope-bob2-1" },
         ownDevices: List<OwnDevice> = emptyList(),
         bobBlocked: (String) -> Boolean = { false },
+        remote: RemoteFederationTransport? = null,
+        localAddress: String? = null,
     ): Fixture {
         val aliceSessions = sessions(aliceAccount, 1)
         val alice2Sessions = sessions(aliceAccount, 2)
@@ -126,6 +132,8 @@ class ChatTransportTest {
             ownDevices = { ownDevices },
             clock = { now },
             newId = aliceNewId,
+            remote = remote,
+            localAddress = localAddress,
         )
         val alice2 = ChatTransport(
             directory = directory,
@@ -165,6 +173,99 @@ class ChatTransportTest {
             newId = bob2NewId,
         )
         return Fixture(alice, alice2, bob, bob2, relay)
+    }
+
+    @Test
+    fun resolvesRemoteContactDevicesAndKeepsRemoteAddress() = runBlocking {
+        val bundle = PreKeyBundleView(
+            deviceId = 2,
+            registrationId = 1234,
+            identityKey = "remote-identity",
+            signedPreKey = PublicPreKey(1, "signed", "sig"),
+            kyberPreKey = PublicPreKey(2, "kyber", "sig2"),
+            oneTimePreKey = null,
+        )
+        val remote = object : RemoteFederationTransport {
+            override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet =
+                RemotePreKeySet(
+                    address = address,
+                    domain = "org-b.example",
+                    localpart = "bob",
+                    accountId = bobAccount,
+                    devices = listOf(
+                        RemotePreKeyDevice(bobDevice, bobRouting, bundle),
+                        RemotePreKeyDevice(bob2Device, bob2Routing, bundle.copy(deviceId = 3)),
+                    ),
+                )
+
+            override suspend fun sendRemoteEnvelope(
+                address: String,
+                envelopeId: String,
+                recipientRoutingId: String,
+                ciphertext: ByteArray,
+                ttlSeconds: Long,
+            ): RemoteEnvelopeAck = error("unused")
+
+            override suspend fun getRemoteDeviceIdentity(
+                address: String,
+                deviceUuid: String,
+            ): DeviceIdentityView = error("unused")
+        }
+        val fixture = fixture(remote = remote, localAddress = "alice@org-a.example")
+        val peer = fixture.alice.resolveRemoteContact("bob@org-b.example")
+        assertEquals("bob@org-b.example", peer.remoteAddress)
+        assertEquals("bob@org-b.example", peer.signalAccountId)
+        assertEquals(bobAccount, peer.accountId)
+        assertEquals(1, peer.otherDevices.size)
+        assertEquals(3, peer.otherDevices.single().signalDeviceId)
+    }
+
+    @Test
+    fun remoteSendUsesFederationAndCarriesSenderAddress() = runBlocking {
+        val bobBundle = serverBundle(sessions(bobAccount, 2))
+        var capturedAddress = ""
+        var capturedRouting = ""
+        var capturedPayload: ByteArray? = null
+        var capturedEnvelope = ""
+        val remote = object : RemoteFederationTransport {
+            override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet =
+                error("bundle was already resolved")
+
+            override suspend fun sendRemoteEnvelope(
+                address: String,
+                envelopeId: String,
+                recipientRoutingId: String,
+                ciphertext: ByteArray,
+                ttlSeconds: Long,
+            ): RemoteEnvelopeAck {
+                capturedAddress = address
+                capturedEnvelope = envelopeId
+                capturedRouting = recipientRoutingId
+                capturedPayload = ciphertext
+                return RemoteEnvelopeAck(envelopeId, "created", "expires")
+            }
+
+            override suspend fun getRemoteDeviceIdentity(
+                address: String,
+                deviceUuid: String,
+            ): DeviceIdentityView = error("unused")
+        }
+        val fixture = fixture(remote = remote, localAddress = "alice@org-a.example")
+        val peer = ChatPeer(
+            accountId = bobAccount,
+            deviceUuid = bobDevice,
+            signalDeviceId = 2,
+            routingId = bobRouting,
+            preKeyBundle = bobBundle,
+            remoteAddress = "bob@org-b.example",
+        )
+        fixture.alice.sendMessage(peer, "remote hello")
+        assertEquals("bob@org-b.example", capturedAddress)
+        assertEquals(bobRouting, capturedRouting)
+        assertEquals("envelope-alice-1", capturedEnvelope)
+        val frame = EnvelopeCodec.decode(requireNotNull(capturedPayload))
+        assertEquals("alice@org-a.example", frame.senderAddress)
+        assertEquals(aliceAccount, frame.senderAccountId)
     }
 
     @Test

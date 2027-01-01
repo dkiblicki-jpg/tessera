@@ -21,7 +21,15 @@ data class ChatPeer(
     val preKeyBundle: PreKeyBundleView? = null,
     /** Other active devices of the same recipient account. */
     val otherDevices: List<ChatPeer> = emptyList(),
-)
+    /** Set for a contact in another organization (localpart@domain). */
+    val remoteAddress: String? = null,
+) {
+    /** Signal session name; remote contacts are namespaced by address. */
+    val signalAccountId: String get() = remoteAddress ?: accountId
+
+    /** Stable local conversation key; remote contacts are namespaced by address. */
+    val conversationKey: String get() = remoteAddress ?: accountId
+}
 
 /** The only local-history operations chat orchestration needs. */
 interface ChatHistory {
@@ -164,6 +172,8 @@ data class EnvelopeFrame(
     val sentAt: Long,
     val ciphertextType: Int,
     val ciphertext: ByteArray,
+    /** Present only for cross-organization frames, used for remote identity lookup. */
+    val senderAddress: String? = null,
 )
 
 data class ReceivedChatMessage(

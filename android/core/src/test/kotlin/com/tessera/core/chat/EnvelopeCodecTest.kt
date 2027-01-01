@@ -30,6 +30,16 @@ class EnvelopeCodecTest {
     }
 
     @Test
+    fun roundTripsRemoteSenderAddressAndRejectsInvalidAddress() {
+        val remote = frame.copy(senderAddress = "alice@org.example")
+        val decoded = EnvelopeCodec.decode(EnvelopeCodec.encode(remote))
+        assertEquals("alice@org.example", decoded.senderAddress)
+        assertThrows(EnvelopeFormatException::class.java) {
+            EnvelopeCodec.encode(remote.copy(senderAddress = "not-an-address"))
+        }
+    }
+
+    @Test
     fun rejectsUnknownVersionAndKind() {
         val encoded = EnvelopeCodec.encode(frame)
         val json = JSONObject(String(encoded, Charsets.UTF_8))

@@ -169,6 +169,22 @@ interface PreKeyDirectory {
     ): Int
 }
 
+/** Device-facing federation operations through the home server. */
+interface RemoteFederationTransport {
+    suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet
+    suspend fun sendRemoteEnvelope(
+        address: String,
+        envelopeId: String,
+        recipientRoutingId: String,
+        ciphertext: ByteArray,
+        ttlSeconds: Long = 7 * 24 * 60 * 60,
+    ): RemoteEnvelopeAck
+    suspend fun getRemoteDeviceIdentity(
+        address: String,
+        deviceUuid: String,
+    ): DeviceIdentityView
+}
+
 data class PushTokenRegistration(
     val id: String,
     val provider: String,

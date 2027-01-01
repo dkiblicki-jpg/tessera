@@ -116,6 +116,8 @@ class TesseraCore private constructor(
         localDeviceUuid: String,
         localRoutingId: String,
         ownDevices: suspend () -> List<OwnDevice> = { emptyList() },
+        remote: com.tessera.core.auth.RemoteFederationTransport? = null,
+        localAddress: String? = null,
     ): ChatTransport = ChatTransport(
         directory = directory,
         relay = relay,
@@ -128,6 +130,8 @@ class TesseraCore private constructor(
         ownDevices = ownDevices,
         isBlocked = { contacts.isBlocked(it) },
         clock = { clock.millis() },
+        remote = remote,
+        localAddress = localAddress,
     )
 
     fun newWakeClient(

@@ -178,8 +178,9 @@ Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
   всё ещё AWS-режим; Android runtime enrollment, admin UI, federation
   discovery, signed address resolve, remote prekey lookup, device-facing
   federation API и server-to-server envelope delivery подключены; Android
-  Key Attestation, Android remote-contact integration и receipts forwarding
-  ещё не подключены;
+  ChatTransport remote text/receipt path подключён; Android Key Attestation,
+  remote-contact storage/UI, remote attachments и receipts forwarding ещё не
+  подключены;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;

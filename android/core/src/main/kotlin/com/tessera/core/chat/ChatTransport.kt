@@ -6,6 +6,7 @@ import com.tessera.core.attachment.EncryptedChunk
 import com.tessera.core.auth.DeviceIdentityView
 import com.tessera.core.auth.OwnDevice
 import com.tessera.core.auth.PreKeyDirectory
+import com.tessera.core.auth.RemoteFederationTransport
 import com.tessera.core.relay.EnvelopeTransport
 import com.tessera.core.relay.RelayClient
 import com.tessera.core.retention.ConversationSummary
@@ -42,6 +43,8 @@ class ChatTransport(
     private val isBlocked: (String) -> Boolean = { false },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val remote: RemoteFederationTransport? = null,
+    private val localAddress: String? = null,
 ) {
     init {
         require(localAccountId.isNotBlank()) { "local account id is required" }
@@ -81,6 +84,27 @@ class ChatTransport(
         )
     }
 
+    /**
+     * Resolves a remote contact by address through the home federation API.
+     * All active devices are included; the first device becomes primary.
+     */
+    suspend fun resolveRemoteContact(address: String): ChatPeer {
+        val transport = remote ?: error("remote federation is not configured")
+        val resolved = transport.resolveRemotePreKeys(address)
+        val devices = resolved.devices.map { device ->
+            ChatPeer(
+                accountId = resolved.accountId,
+                deviceUuid = device.deviceUuid,
+                signalDeviceId = device.bundle.deviceId,
+                routingId = device.routingId,
+                preKeyBundle = device.bundle,
+                remoteAddress = resolved.address,
+            )
+        }
+        val primary = devices.firstOrNull() ?: error("remote account has no active devices")
+        return primary.copy(otherDevices = devices.drop(1))
+    }
+
     /** Establishes the session on first send, encrypts, uploads and persists. */
     suspend fun sendMessage(peer: ChatPeer, body: String): String {
         require(body.isNotEmpty()) { "message body is empty" }
@@ -110,7 +134,7 @@ class ChatTransport(
         }
         history.insertMessage(
             id = localId,
-            conversationId = peer.accountId,
+            conversationId = peer.conversationKey,
             direction = "outgoing",
             body = body,
             sentAt = sentAt,
@@ -149,6 +173,9 @@ class ChatTransport(
         plaintext: ByteArray,
     ): String {
         require(plaintext.isNotEmpty()) { "attachment is empty" }
+        require(peer.remoteAddress == null) {
+            "remote attachments are not supported yet"
+        }
         require(plaintext.size <= AttachmentCodec.MAX_TRANSPORT_BYTES) {
             "attachment exceeds transport limit"
         }
@@ -212,7 +239,7 @@ class ChatTransport(
         val expiresAt = RetentionPolicy.expiresAt(sentAt)
         history.insertMessage(
             id = messageId,
-            conversationId = peer.accountId,
+            conversationId = peer.conversationKey,
             direction = "outgoing",
             body = attachmentBody(manifest.fileName),
             sentAt = sentAt,
@@ -403,13 +430,41 @@ class ChatTransport(
 
     private suspend fun ensureSession(peer: ChatPeer) {
         require(peer.signalDeviceId in 1..127) { "peer device id must be 1..127" }
-        val remote = SignalProtocolAddress(peer.accountId, peer.signalDeviceId)
-        if (sessions.store.containsSession(remote)) return
-        val bundle = peer.preKeyBundle ?: directory.getPreKeyBundle(peer.deviceUuid)
+        val protocolAddress = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
+        if (sessions.store.containsSession(protocolAddress)) return
+        val bundle = peer.preKeyBundle ?: if (peer.remoteAddress != null) {
+            val transport = this.remote
+                ?: error("remote federation is not configured")
+            transport.resolveRemotePreKeys(peer.remoteAddress)
+                .devices
+                .firstOrNull { it.deviceUuid == peer.deviceUuid }
+                ?.bundle
+                ?: throw PeerBundleMismatchException("remote prekey bundle not found")
+        } else {
+            directory.getPreKeyBundle(peer.deviceUuid)
+        }
         if (bundle.deviceId != peer.signalDeviceId) {
             throw PeerBundleMismatchException("bundle signal device id mismatch")
         }
-        sessions.processServerPreKeyBundle(remote, bundle)
+        sessions.processServerPreKeyBundle(protocolAddress, bundle)
+    }
+
+    private suspend fun resolveSenderIdentity(
+        frame: EnvelopeFrame,
+        cache: MutableMap<String, DeviceIdentityView>,
+    ): DeviceIdentityView {
+        cache[frame.senderDeviceUuid]?.let { return it }
+        val identity = try {
+            directory.getDeviceIdentity(frame.senderDeviceUuid)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            val address = frame.senderAddress ?: throw error
+            val transport = this.remote
+                ?: throw error
+            transport.getRemoteDeviceIdentity(address, frame.senderDeviceUuid)
+        }
+        cache[frame.senderDeviceUuid] = identity
+        return identity
     }
 
     private suspend fun uploadSignal(
@@ -417,9 +472,17 @@ class ChatTransport(
         plaintext: String,
         sentAt: Long,
     ): String {
-        val remote = SignalProtocolAddress(peer.accountId, peer.signalDeviceId)
-        val encrypted = sessions.encrypt(remote, plaintext.toByteArray(StandardCharsets.UTF_8))
+        val protocolAddress = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
+        val encrypted = sessions.encrypt(
+            protocolAddress,
+            plaintext.toByteArray(StandardCharsets.UTF_8),
+        )
         val envelopeId = newId()
+        val senderAddress = if (peer.remoteAddress != null) {
+            localAddress ?: error("local address is required for remote sends")
+        } else {
+            null
+        }
         val frame = EnvelopeFrame(
             senderAccountId = localAccountId,
             senderDeviceUuid = localDeviceUuid,
@@ -428,14 +491,26 @@ class ChatTransport(
             sentAt = sentAt,
             ciphertextType = encrypted.type,
             ciphertext = encrypted.bytes,
+            senderAddress = senderAddress,
         )
         val payload = EnvelopeCodec.encode(frame)
-        relay.uploadEnvelope(
-            id = envelopeId,
-            recipientRoutingId = peer.routingId,
-            ciphertext = payload,
-            ttlSeconds = RelayClient.MAX_TTL_SECONDS,
-        )
+        if (peer.remoteAddress != null) {
+            val transport = this.remote
+                ?: error("remote federation is not configured")
+            transport.sendRemoteEnvelope(
+                address = peer.remoteAddress,
+                envelopeId = envelopeId,
+                recipientRoutingId = peer.routingId,
+                ciphertext = payload,
+            )
+        } else {
+            relay.uploadEnvelope(
+                id = envelopeId,
+                recipientRoutingId = peer.routingId,
+                ciphertext = payload,
+                ttlSeconds = RelayClient.MAX_TTL_SECONDS,
+            )
+        }
         return envelopeId
     }
 
@@ -452,10 +527,9 @@ class ChatTransport(
         for (envelope in relay.pullEnvelopes(limit)) {
             try {
                 val frame = EnvelopeCodec.decode(envelope.ciphertext)
-                val identity = identityCache[frame.senderDeviceUuid]
-                    ?: directory.getDeviceIdentity(frame.senderDeviceUuid).also {
-                        identityCache[frame.senderDeviceUuid] = it
-                    }
+                val identity = resolveSenderIdentity(frame, identityCache)
+                val peerSignalName = frame.senderAddress ?: identity.accountId
+                val conversationId = frame.senderAddress ?: identity.accountId
                 if (identity.accountId != frame.senderAccountId ||
                     identity.deviceUuid != frame.senderDeviceUuid ||
                     identity.signalDeviceId != frame.senderSignalDeviceId ||
@@ -471,7 +545,7 @@ class ChatTransport(
                     continue
                 }
                 val remote = SignalProtocolAddress(
-                    identity.accountId,
+                    peerSignalName,
                     identity.signalDeviceId,
                 )
                 val plaintext = sessions.decrypt(
@@ -517,7 +591,7 @@ class ChatTransport(
                     val local = history.getMessage(receipt.messageId)
                     if (local != null &&
                         local.direction == "outgoing" &&
-                        local.conversationId == identity.accountId
+                        local.conversationId == conversationId
                     ) {
                         val next = when {
                             receipt.state == "read" -> "read"
@@ -537,6 +611,7 @@ class ChatTransport(
                     deviceUuid = identity.deviceUuid,
                     signalDeviceId = identity.signalDeviceId,
                     routingId = identity.routingId,
+                    remoteAddress = frame.senderAddress,
                 )
                 if (attachment != null) {
                     if (attachment.recipientDevice != localDeviceUuid) {
@@ -591,7 +666,7 @@ class ChatTransport(
                     val expiresAt = RetentionPolicy.expiresAt(receivedAt)
                     val inserted = history.insertMessage(
                         id = attachment.messageId,
-                        conversationId = identity.accountId,
+                        conversationId = conversationId,
                         direction = "incoming",
                         body = attachmentBody(attachment.fileName),
                         sentAt = frame.sentAt,
@@ -633,7 +708,7 @@ class ChatTransport(
                 } else {
                     val inserted = history.insertMessage(
                         id = envelope.id,
-                        conversationId = identity.accountId,
+                        conversationId = conversationId,
                         direction = "incoming",
                         body = body,
                         sentAt = frame.sentAt,
@@ -706,7 +781,7 @@ class ChatTransport(
 
     /** Safety number for the current peer identity, or null before a session. */
     fun safetyNumber(peer: ChatPeer): SafetyNumber? {
-        val remote = SignalProtocolAddress(peer.accountId, peer.signalDeviceId)
+        val remote = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
         return try {
             sessions.safetyNumber(remote)
         } catch (_: IllegalStateException) {
@@ -715,18 +790,18 @@ class ChatTransport(
     }
 
     fun isIdentityVerified(peer: ChatPeer): Boolean {
-        val remote = SignalProtocolAddress(peer.accountId, peer.signalDeviceId)
+        val remote = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
         return sessions.store.isIdentityVerified(remote)
     }
 
     /** True when a received/processed message changed the remote identity key. */
     fun isKeyChangePending(peer: ChatPeer): Boolean {
-        val remote = SignalProtocolAddress(peer.accountId, peer.signalDeviceId)
+        val remote = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
         return sessions.store.isKeyChangePending(remote)
     }
 
     fun markIdentityVerified(peer: ChatPeer) {
-        val remote = SignalProtocolAddress(peer.accountId, peer.signalDeviceId)
+        val remote = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
         sessions.markVerified(remote)
     }
 

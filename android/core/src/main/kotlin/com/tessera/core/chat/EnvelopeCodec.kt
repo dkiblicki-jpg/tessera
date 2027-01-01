@@ -21,6 +21,9 @@ object EnvelopeCodec {
         RegexOption.IGNORE_CASE,
     )
     private val ROUTING_ID_PATTERN = Regex("^[A-Za-z0-9_-]{22}$")
+    private val ADDRESS_PATTERN = Regex(
+        "^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+    )
     private val encoder = Base64.getUrlEncoder().withoutPadding()
 
     fun encode(frame: EnvelopeFrame): ByteArray {
@@ -34,7 +37,10 @@ object EnvelopeCodec {
                     .put("account_id", frame.senderAccountId)
                     .put("device_uuid", frame.senderDeviceUuid)
                     .put("signal_device_id", frame.senderSignalDeviceId)
-                    .put("routing_id", frame.senderRoutingId),
+                    .put("routing_id", frame.senderRoutingId)
+                    .apply {
+                        frame.senderAddress?.let { put("address", it) }
+                    },
             )
             .put("sent_at", frame.sentAt)
             .put(
@@ -81,6 +87,11 @@ object EnvelopeCodec {
             sentAt = json.optLong("sent_at", -1),
             ciphertextType = signal.optInt("type", -1),
             ciphertext = ciphertext,
+            senderAddress = if (from.has("address") && !from.isNull("address")) {
+                from.optString("address")
+            } else {
+                null
+            },
         )
         validate(frame)
         return frame
@@ -101,6 +112,11 @@ object EnvelopeCodec {
         }
         if (frame.sentAt <= 0) {
             throw EnvelopeFormatException("invalid sent_at")
+        }
+        if (frame.senderAddress != null &&
+            !ADDRESS_PATTERN.matches(frame.senderAddress)
+        ) {
+            throw EnvelopeFormatException("invalid sender address")
         }
         if (frame.ciphertextType != CIPHERTEXT_WHISPER &&
             frame.ciphertextType != CIPHERTEXT_PREKEY
