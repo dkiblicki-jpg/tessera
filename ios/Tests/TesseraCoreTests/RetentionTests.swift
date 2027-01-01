@@ -4,7 +4,7 @@ import XCTest
 
 final class RetentionTests: XCTestCase {
     func testSevenDayBoundary() {
-        let policy = RetentionPolicy.sevenDays
+        let policy = RetentionPolicy()
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         XCTAssertEqual(policy.expiresAt(receivedAt: now), now.addingTimeInterval(7 * 24 * 60 * 60))
         XCTAssertTrue(policy.shouldPurge(createdAt: now.addingTimeInterval(-7 * 24 * 60 * 60), now: now))
