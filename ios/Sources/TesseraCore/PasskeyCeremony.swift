@@ -195,7 +195,9 @@ public final class PasskeyCeremony: NSObject,
         )
         request.userVerificationPreference = parsed.userVerification
         request.attestationPreference = parsed.attestation
-        request.excludedCredentials = parsed.excludeCredentials
+        if #available(iOS 17.4, *) {
+            request.excludedCredentials = parsed.excludeCredentials
+        }
         return try await perform([request], anchor: presentationAnchor) { authorization in
             guard let registration = authorization.credential
                 as? ASAuthorizationPlatformPublicKeyCredentialRegistration else {

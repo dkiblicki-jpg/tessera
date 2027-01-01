@@ -59,7 +59,8 @@ public final class RelayWakeClient {
         lock.unlock()
         if existing != nil { return }
         let task = Task { [weak self] in
-            await self?.runLoop()
+            guard let self else { return }
+            await self.runLoop()
         }
         lock.lock()
         loopTask = task
