@@ -62,3 +62,22 @@ for beta; they are v1.1, not beta blockers.
 No local code change can honestly remove these blockers. The project remains
 **pre-production** until the table above is closed and beta exit criteria are
 met.
+
+## 4. Local maximum status
+
+As of 2027-01-01 the local work that can be done without external accounts,
+macOS/Xcode, signing material, provider credentials, legal decisions or audit
+vendors is exhausted:
+
+- server/relay/auth/push code, migrations, tests and builds;
+- Android code, tests, instrumentation (API37), release build and SBOM;
+- iOS source/tests/privacy manifest/icon assets, still uncompiled;
+- local git repository, OpenAPI coverage, privacy/Data Safety/AGPL/audit/beta/
+  store documents and app icon/store assets.
+
+Optional local improvements (more UI tests, screenshots, crash telemetry,
+per-request attestation, performance/load harnesses) do not change the beta
+gate without the external inputs in section 1. Continuing to add unverified
+local changes would create false progress. The next real step is for the
+project owner to supply the external resources or approve the open legal,
+privacy and security decisions.
