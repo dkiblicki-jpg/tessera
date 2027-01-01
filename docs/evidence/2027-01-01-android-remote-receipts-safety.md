@@ -23,5 +23,6 @@ Still open:
 - No live TLS two-server test.
 - No Android Key Attestation.
 - No admin backup/restore/key rotation UI.
-- The safety-number UI is shared with local contacts; no dedicated remote
-  explainer/warning screen was added.
+- The remote chat screen now shows an explicit remote-organization warning and
+  asks for out-of-band safety-number verification; remove-contact copy mentions
+  remote addresses.

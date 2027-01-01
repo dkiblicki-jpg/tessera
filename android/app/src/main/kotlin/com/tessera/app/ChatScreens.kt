@@ -310,6 +310,12 @@ fun ChatThreadScreen(chatViewModel: ChatViewModel, state: ChatUiState) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (contact.remoteAddress != null) {
+            Text(
+                "Remote organization. Messages are end-to-end encrypted and federated through your home server. Verify the safety number out of band before trusting this contact.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         attachmentError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -390,7 +396,7 @@ fun ChatThreadScreen(chatViewModel: ChatViewModel, state: ChatUiState) {
                 onDismissRequest = { removingContact = false },
                 title = { Text("Remove contact?") },
                 text = {
-                    Text("This removes the local contact and deletes the retained local chat (messages and attachment ciphertext) on this device. It is not sent to the server. The contact can be re-added by routing id or QR.")
+                    Text("This removes the local contact and deletes the retained local chat (messages and attachment ciphertext) on this device. It is not sent to the server. The contact can be re-added by routing id/QR or by its remote address.")
                 },
                 confirmButton = {
                     TextButton(
