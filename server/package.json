@@ -18,6 +18,7 @@
     "onprem:init": "tsx scripts/init-onprem.ts",
     "migrate": "tsx scripts/migrate.ts",
     "invite:create": "tsx scripts/create-invite.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

@@ -1,0 +1,318 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { AdminService, AdminSessionContext } from './service.js';
+
+const SESSION_COOKIE = 'tessera_admin';
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 5;
+
+interface AdminAppDeps {
+  readonly service: AdminService;
+  readonly secureCookies?: boolean;
+}
+
+interface LoginAttempt {
+  count: number;
+  resetAt: number;
+}
+
+export function registerAdminRoutes(
+  app: FastifyInstance,
+  deps: AdminAppDeps,
+): void {
+  app.addContentTypeParser(
+    'application/x-www-form-urlencoded',
+    { parseAs: 'string' },
+    (_request, body, done) => {
+      done(null, new URLSearchParams(body as string));
+    },
+  );
+
+  const attempts = new Map<string, LoginAttempt>();
+  const secureCookies = deps.secureCookies ?? true;
+
+  const session = async (
+    request: FastifyRequest,
+  ): Promise<AdminSessionContext | undefined> => {
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    if (token === undefined) return undefined;
+    return deps.service.getSession(token);
+  };
+
+  const requireSession = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<AdminSessionContext | undefined> => {
+    const context = await session(request);
+    if (context === undefined) {
+      reply.code(303).header('location', '/admin/login').send();
+      return undefined;
+    }
+    return context;
+  };
+
+  app.get('/admin/login', async (request, reply) => {
+    if ((await session(request)) !== undefined) {
+      return reply.code(303).header('location', '/admin').send();
+    }
+    return html(reply, 200, page('Admin sign in', loginForm()));
+  });
+
+  app.post('/admin/login', async (request, reply) => {
+    const form = formBody(request);
+    const username = (form.get('username') ?? '').trim();
+    const password = form.get('password') ?? '';
+    const totp = (form.get('totp') ?? '').replace(/\s+/gu, '');
+    const limitKey = `${request.ip}:${username}`;
+    const now = Date.now();
+    const attempt = attempts.get(limitKey);
+    if (attempt !== undefined && attempt.resetAt > now && attempt.count >= LOGIN_MAX_ATTEMPTS) {
+      return html(reply, 429, page('Admin sign in', loginForm('Too many attempts; try later.')));
+    }
+    try {
+      const result = await deps.service.authenticate(username, password, totp);
+      attempts.delete(limitKey);
+      reply.header(
+        'set-cookie',
+        `${SESSION_COOKIE}=${result.sessionToken}; Path=/; HttpOnly; SameSite=Strict; ${
+          secureCookies ? 'Secure; ' : ''
+        }Max-Age=43200`,
+      );
+      return reply.code(303).header('location', '/admin').send();
+    } catch {
+      const current = attempt !== undefined && attempt.resetAt > now
+        ? attempt
+        : { count: 0, resetAt: now + LOGIN_WINDOW_MS };
+      current.count += 1;
+      attempts.set(limitKey, current);
+      return html(reply, 401, page('Admin sign in', loginForm('Invalid credentials.')));
+    }
+  });
+
+  app.get('/admin', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(
+      reply,
+      200,
+      page(
+        'Admin',
+        `<p>Signed in as <strong>${escapeHtml(context.username)}</strong>.</p>
+${nav(context)}
+<p>Organization-local administration. Use the links above to manage invitations,
+users, devices and audit events. Push/SMS and federation controls are not yet
+available in this pilot build.</p>`,
+        context,
+      ),
+    );
+  });
+
+  app.post('/admin/logout', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    const token = readCookie(request.headers.cookie, SESSION_COOKIE);
+    if (token !== undefined) await deps.service.logout(token);
+    reply.header(
+      'set-cookie',
+      `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; ${
+        secureCookies ? 'Secure; ' : ''
+      }Max-Age=0`,
+    );
+    return reply.code(303).header('location', '/admin/login').send();
+  });
+
+  app.get('/admin/invites', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(reply, 200, page('Invitations', invitesPage(await deps.service.listInvites(), context), context));
+  });
+
+  app.post('/admin/invites', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    const invite = await deps.service.createInvite();
+    return html(
+      reply,
+      200,
+      page(
+        'Invitation created',
+        `<p>Share this one-time code out of band. It is shown only once.</p>
+<p><code>${escapeHtml(invite.code)}</code></p>
+<p>Expires: ${escapeHtml(formatDate(invite.expires_at))}</p>
+<p><a href="/admin/invites">Back to invitations</a></p>`,
+        context,
+      ),
+    );
+  });
+
+  app.get('/admin/users', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const [users, devices] = await Promise.all([
+      deps.service.listUsers(),
+      deps.service.listDevices(),
+    ]);
+    return html(reply, 200, page('Users and devices', usersPage(users, devices), context));
+  });
+
+  app.get('/admin/audit', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(reply, 200, page('Audit', auditPage(await deps.service.listAudit()), context));
+  });
+}
+
+function formBody(request: FastifyRequest): URLSearchParams {
+  return request.body instanceof URLSearchParams ? request.body : new URLSearchParams();
+}
+
+function readCookie(header: string | undefined, name: string): string | undefined {
+  if (header === undefined) return undefined;
+  for (const part of header.split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return rest.join('=');
+  }
+  return undefined;
+}
+
+function html(reply: FastifyReply, status: number, body: string): FastifyReply {
+  reply.header('content-type', 'text/html; charset=utf-8');
+  reply.header(
+    'content-security-policy',
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  );
+  reply.header('cache-control', 'no-store');
+  reply.header('x-content-type-options', 'nosniff');
+  return reply.code(status).send(body);
+}
+
+function page(title: string, body: string, context?: AdminSessionContext): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)} — Tessera admin</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;line-height:1.4}
+nav a{margin-right:1rem}
+table{border-collapse:collapse;width:100%;margin:1rem 0}
+th,td{border:1px solid #ccc;padding:.35rem .5rem;text-align:left;vertical-align:top}
+code{background:#f3f3f3;padding:.15rem .3rem}
+label{display:block;margin:.6rem 0}
+input[type=text],input[type=password]{width:22rem;max-width:100%}
+button{margin-top:.5rem}
+</style></head><body>
+<h1>${escapeHtml(title)}</h1>
+${context === undefined ? '' : nav(context)}
+${body}
+</body></html>`;
+}
+
+function nav(context: AdminSessionContext): string {
+  return `<nav>
+<a href="/admin">Dashboard</a>
+<a href="/admin/invites">Invitations</a>
+<a href="/admin/users">Users</a>
+<a href="/admin/audit">Audit</a>
+<form method="post" action="/admin/logout" style="display:inline">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<button type="submit">Sign out</button>
+</form>
+</nav>`;
+}
+
+function loginForm(error?: string): string {
+  return `${error === undefined ? '' : `<p>${escapeHtml(error)}</p>`}
+<form method="post" action="/admin/login">
+<label>Username <input name="username" type="text" autocomplete="username" required></label>
+<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+<label>TOTP code <input name="totp" type="text" inputmode="numeric" autocomplete="one-time-code" required></label>
+<button type="submit">Sign in</button>
+</form>`;
+}
+
+function invitesPage(
+  invites: Array<{
+    id: string;
+    expires_at: Date | string;
+    consumed_at: Date | string | null;
+    created_at: Date | string;
+  }>,
+  context: AdminSessionContext,
+): string {
+  const rows = invites
+    .map(
+      (invite) => `<tr><td>${escapeHtml(invite.id)}</td><td>${escapeHtml(
+        formatDate(invite.created_at),
+      )}</td><td>${escapeHtml(formatDate(invite.expires_at))}</td><td>${
+        invite.consumed_at === null ? 'unused' : `used ${escapeHtml(formatDate(invite.consumed_at))}`
+      }</td></tr>`,
+    )
+    .join('');
+  return `<form method="post" action="/admin/invites">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<button type="submit">Create one-time invite</button>
+</form>
+<table><thead><tr><th>ID</th><th>Created</th><th>Expires</th><th>Status</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="4">No invites yet.</td></tr>'}</tbody></table>`;
+}
+
+function usersPage(
+  users: Array<{ id: string; status: string; created_at: Date | string; device_count: string | number }>,
+  devices: Array<{ id: string; account_id: string; platform: string; status: string; created_at: Date | string }>,
+): string {
+  const userRows = users
+    .map(
+      (user) => `<tr><td>${escapeHtml(user.id)}</td><td>${escapeHtml(user.status)}</td><td>${escapeHtml(
+        formatDate(user.created_at),
+      )}</td><td>${escapeHtml(String(user.device_count))}</td></tr>`,
+    )
+    .join('');
+  const deviceRows = devices
+    .map(
+      (device) => `<tr><td>${escapeHtml(device.id)}</td><td>${escapeHtml(device.account_id)}</td><td>${escapeHtml(
+        device.platform,
+      )}</td><td>${escapeHtml(device.status)}</td><td>${escapeHtml(formatDate(device.created_at))}</td></tr>`,
+    )
+    .join('');
+  return `<h2>Users</h2>
+<table><thead><tr><th>Account</th><th>Status</th><th>Created</th><th>Devices</th></tr></thead>
+<tbody>${userRows || '<tr><td colspan="4">No accounts yet.</td></tr>'}</tbody></table>
+<h2>Devices</h2>
+<table><thead><tr><th>Device</th><th>Account</th><th>Platform</th><th>Status</th><th>Created</th></tr></thead>
+<tbody>${deviceRows || '<tr><td colspan="5">No devices yet.</td></tr>'}</tbody></table>`;
+}
+
+function auditPage(
+  events: Array<{ occurred_at: Date | string; event_type: string; outcome: string }>,
+): string {
+  const rows = events
+    .map(
+      (event) => `<tr><td>${escapeHtml(formatDate(event.occurred_at))}</td><td>${escapeHtml(
+        event.event_type,
+      )}</td><td>${escapeHtml(event.outcome)}</td></tr>`,
+    )
+    .join('');
+  return `<table><thead><tr><th>Time</th><th>Event</th><th>Outcome</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="3">No audit events.</td></tr>'}</tbody></table>`;
+}
+
+function formatDate(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString();
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}

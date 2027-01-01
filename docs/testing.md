@@ -7,9 +7,9 @@ review).
 
 ## 10.1 Текущие подтверждённые результаты (2027-01-01)
 
-`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 13 test files / 81 tests
+`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 14 test files / 83 tests
 passed; 2 optional live PostgreSQL tests (wake bus, two-instance relay) are
-skipped without `TEST_DATABASE_URL` (15 files / 83 tests including live).
+skipped without `TEST_DATABASE_URL` (16 files / 85 tests including live).
 One-shot attestation replay cache `attestation_replays` (hash-only, 10 min)
 and Play Integrity challenge binding (ticket → nonce) are covered by identity
 and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.md),

@@ -179,6 +179,11 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 
 ### 4.3 Администрирование
 
+Статус: добавлен минимальный web admin UI на `/admin` (password + TOTP,
+Argon2id, session cookie + CSRF, bootstrap через `pnpm admin:create`).
+Пока есть dashboard, invites, users/devices, audit; federation allowlist,
+backup/restore и key rotation UI ещё не сделаны.
+
 Нужны новые возможности:
 
 - bootstrap первого администратора (one-time token при установке);

@@ -1,0 +1,253 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { verify as verifyArgon2 } from 'argon2';
+import type { Sql } from '../sql.js';
+import type { KeyService } from '../identity/kms.js';
+import type { IdentityService } from '../identity/service.js';
+import { sha256 } from '../identity/util.js';
+import { verifyTotp } from '../identity/totp.js';
+
+export interface AdminSessionContext {
+  readonly sessionId: string;
+  readonly adminId: string;
+  readonly username: string;
+  readonly csrfToken: string;
+}
+
+interface AdminRow extends Record<string, unknown> {
+  id: string;
+  username: string;
+  password_hash: string;
+  totp_secret_enc: Uint8Array;
+  totp_secret_key_id: string;
+  totp_last_step: string | number | null;
+}
+
+export class AdminService {
+  private readonly now: () => Date;
+
+  constructor(
+    private readonly deps: {
+      sql: Sql;
+      keys: KeyService;
+      identity: IdentityService;
+      now?: () => Date;
+    },
+  ) {
+    this.now = deps.now ?? (() => new Date());
+  }
+
+  async authenticate(
+    username: string,
+    password: string,
+    totpCode: string,
+  ): Promise<{ sessionToken: string; csrfToken: string; expiresAt: Date }> {
+    const now = this.now();
+    const rows = await this.deps.sql.query<AdminRow>(
+      `SELECT id, username, password_hash, totp_secret_enc,
+              totp_secret_key_id, totp_last_step
+         FROM admin_users
+        WHERE username = $1 AND disabled_at IS NULL`,
+      [username],
+    );
+    const row = rows.rows[0];
+    if (row === undefined) throw new Error('invalid_admin_credentials');
+    if (!(await verifyArgon2(row.password_hash, password))) {
+      throw new Error('invalid_admin_credentials');
+    }
+    let secret: Buffer;
+    try {
+      secret = await this.deps.keys.decryptField(
+        {
+          ciphertext: Buffer.from(row.totp_secret_enc),
+          keyId: row.totp_secret_key_id,
+        },
+        `admin-totp:${row.id}`,
+      );
+    } catch {
+      throw new Error('invalid_admin_credentials');
+    }
+    const lastStep =
+      row.totp_last_step === null ? null : Number(row.totp_last_step);
+    const totp = verifyTotp(
+      totpCode,
+      secret.toString('utf8'),
+      now,
+      Number.isFinite(lastStep) ? lastStep : null,
+    );
+    if (!totp.valid || totp.matchedStep === undefined) {
+      throw new Error('invalid_admin_credentials');
+    }
+    await this.deps.sql.query(
+      `UPDATE admin_users SET totp_last_step = $1 WHERE id = $2`,
+      [totp.matchedStep, row.id],
+    );
+
+    const sessionToken = randomBytes(32).toString('base64url');
+    const csrfToken = randomBytes(24).toString('base64url');
+    const expiresAt = new Date(now.getTime() + 12 * 60 * 60 * 1000);
+    await this.deps.sql.query(
+      `INSERT INTO admin_sessions
+         (id, admin_id, session_hash, csrf_token, expires_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        randomUUID(),
+        row.id,
+        sha256(sessionToken),
+        csrfToken,
+        expiresAt,
+        now,
+      ],
+    );
+    await this.audit('admin.login', 'success', { admin_id: row.id });
+    return { sessionToken, csrfToken, expiresAt };
+  }
+
+  async getSession(
+    sessionToken: string,
+  ): Promise<AdminSessionContext | undefined> {
+    const now = this.now();
+    const rows = await this.deps.sql.query<{
+      id: string;
+      admin_id: string;
+      username: string;
+      csrf_token: string;
+    }>(
+      `SELECT s.id, s.admin_id, s.csrf_token, u.username
+         FROM admin_sessions s
+         JOIN admin_users u ON u.id = s.admin_id
+        WHERE s.session_hash = $1
+          AND s.revoked_at IS NULL
+          AND s.expires_at > $2
+          AND u.disabled_at IS NULL`,
+      [sha256(sessionToken), now],
+    );
+    const row = rows.rows[0];
+    if (row === undefined) return undefined;
+    await this.deps.sql.query(
+      `UPDATE admin_sessions SET last_seen_at = $1 WHERE id = $2`,
+      [now, row.id],
+    );
+    return {
+      sessionId: row.id,
+      adminId: row.admin_id,
+      username: row.username,
+      csrfToken: row.csrf_token,
+    };
+  }
+
+  async logout(sessionToken: string): Promise<void> {
+    await this.deps.sql.query(
+      `UPDATE admin_sessions
+          SET revoked_at = $1
+        WHERE session_hash = $2 AND revoked_at IS NULL`,
+      [this.now(), sha256(sessionToken)],
+    );
+  }
+
+  async createInvite(): Promise<{ code: string; expires_at: string }> {
+    const invite = await this.deps.identity.createInvite(this.now());
+    await this.audit('admin.invite.created', 'success', {});
+    return invite;
+  }
+
+  async listInvites(): Promise<
+    Array<{
+      id: string;
+      expires_at: Date | string;
+      consumed_at: Date | string | null;
+      created_at: Date | string;
+    }>
+  > {
+    const rows = await this.deps.sql.query<{
+      id: string;
+      expires_at: Date | string;
+      consumed_at: Date | string | null;
+      created_at: Date | string;
+    }>(
+      `SELECT id, expires_at, consumed_at, created_at
+         FROM registration_invites
+        ORDER BY created_at DESC
+        LIMIT 50`,
+    );
+    return rows.rows;
+  }
+
+  async listUsers(): Promise<
+    Array<{
+      id: string;
+      status: string;
+      created_at: Date | string;
+      device_count: string | number;
+    }>
+  > {
+    const rows = await this.deps.sql.query<{
+      id: string;
+      status: string;
+      created_at: Date | string;
+      device_count: string | number;
+    }>(
+      `SELECT a.id, a.status, a.created_at,
+              (SELECT count(*) FROM devices d WHERE d.account_id = a.id) AS device_count
+         FROM accounts a
+        ORDER BY a.created_at DESC
+        LIMIT 200`,
+    );
+    return rows.rows;
+  }
+
+  async listDevices(): Promise<
+    Array<{
+      id: string;
+      account_id: string;
+      platform: string;
+      status: string;
+      created_at: Date | string;
+    }>
+  > {
+    const rows = await this.deps.sql.query<{
+      id: string;
+      account_id: string;
+      platform: string;
+      status: string;
+      created_at: Date | string;
+    }>(
+      `SELECT id, account_id, platform, status, created_at
+         FROM devices
+        ORDER BY created_at DESC
+        LIMIT 200`,
+    );
+    return rows.rows;
+  }
+
+  async listAudit(): Promise<
+    Array<{
+      occurred_at: Date | string;
+      event_type: string;
+      outcome: string;
+    }>
+  > {
+    const rows = await this.deps.sql.query<{
+      occurred_at: Date | string;
+      event_type: string;
+      outcome: string;
+    }>(
+      `SELECT occurred_at, event_type, outcome
+         FROM audit_events
+        ORDER BY occurred_at DESC
+        LIMIT 100`,
+    );
+    return rows.rows;
+  }
+
+  private async audit(
+    eventType: string,
+    outcome: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await this.deps.sql.query(
+      `INSERT INTO audit_events (event_type, actor_device_id, outcome, metadata)
+       VALUES ($1, NULL, $2, $3::jsonb)`,
+      [eventType, outcome, JSON.stringify(metadata)],
+    );
+  }
+}

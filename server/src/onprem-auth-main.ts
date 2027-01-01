@@ -7,6 +7,8 @@ import { defaultIdentityConfig } from './identity/config.js';
 import { HttpRelayRevoker } from './identity/relay-revoker.js';
 import { DisabledSmsSender } from './identity/sms.js';
 import { loadLocalKmsFromFiles } from './identity/local-kms-file.js';
+import { AdminService } from './admin/service.js';
+import { registerAdminRoutes } from './admin/http.js';
 
 interface RuntimeConfig {
   readonly databaseUrl: string;
@@ -126,6 +128,8 @@ async function main(): Promise<void> {
     internalServiceToken: config.internalServiceToken,
     logger: true,
   });
+  const admin = new AdminService({ sql, keys, identity: service });
+  registerAdminRoutes(app, { service: admin });
   app.log.warn(
     { event: 'onprem_pilot_mode' },
     'SMS and device attestation are disabled; invite-only onboarding is enabled',
