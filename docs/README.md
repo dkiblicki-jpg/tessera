@@ -8,7 +8,7 @@
 | [crypto-spec.md](crypto-spec.md) | libsignal/MLS, ключи, вложения, KMS, TLS, recovery |
 | [api-and-data-model.md](api-and-data-model.md) | API, схема accounts/relay, отсутствие message-таблиц |
 | [retention.md](retention.md) | Расписание хранения, удаление, доказательства |
-| [mobile.md](mobile.md) | Android `:core` (реализован) и iOS `TesseraCore` (source, macOS CI job добавлен), storage/push/UI |
+| [mobile.md](mobile.md) | Android `:core` (реализован) и iOS `TesseraCore` (macOS CI observed green 2027-01-01), storage/push/UI |
 | [contact-discovery.md](contact-discovery.md) | OPRF/Bloom design v1.1; v1.0 disabled |
 | [testing.md](testing.md) | Матрица обязательных тестов и блокирующие критерии |
 | [sdlc-and-supply-chain.md](sdlc-and-supply-chain.md) | CI/CD, SBOM, подписанные сборки, review gates |
@@ -25,6 +25,11 @@
 | [store-readiness.md](store-readiness.md) | Чеклист Google Play/App Store/TestFlight |
 | [access-and-beta-setup.md](access-and-beta-setup.md) | Пошаговая настройка внешних доступов/аккаунтов/legal для beta |
 
+> Evidence-файлы в `evidence/` — point-in-time записи. Актуальный статус CI:
+> [2027-01-01-ci-green.md](evidence/2027-01-01-ci-green.md) (все jobs зелёные,
+> кроме ожидаемо skipped `dependency-review`); более старые записи могут
+> описывать состояние до этого запуска.
+
 Корневой [README](../README.md) содержит честную матрицу готовности.
 `openapi.yaml` — контракт API. Реализованы relay core, auth-core
 (регистрация, passkey+TOTP, step-up, device approval/revoke, account deletion,
@@ -40,6 +45,6 @@ AuthClient+recovery+push-token,
 PasskeyCeremony, APNs PushNotificationCoordinator, text/attachment
 ChatTransport with per-device copies/retry, DPoP WebSocket wake,
 Android-compatible AttachmentCipher, Argon2id/TOTP, App Attest provider;
-XcodeGen app target и 7 app unit-тестов; macOS CI jobs добавлены, результат не
-наблюдался).
-Edge WAF (IaC-модуль добавлен, не развёрнут), Android attachment/multi-device E2E, production FCM/APNs E2E, iOS CI/signed app result пока нет; XcodeGen app/UI добавлены как unsigned simulator target.
+XcodeGen app target и 7 app unit-тестов; macOS CI jobs `ios-core-build` и
+`ios-app-build` observed green 2027-01-01: 50 core + 7 app tests).
+Edge WAF (IaC-модуль добавлен, не развёрнут), Android attachment/multi-device E2E, production FCM/APNs E2E; iOS signed app/TestFlight/device tests пока нет (CI simulator green); XcodeGen app/UI добавлены как unsigned simulator target.

@@ -52,8 +52,8 @@
       tracking false, FileTimestamp reason C617.1 for local attachment
       timestamp cleanup.
 - [ ] Final dependency/SDK privacy-manifest audit (libsignal/SQLCipher/Firebase
-      manifests and required-reason APIs); iOS build is not compiled, so this
-      is unverified.
+      manifests and required-reason APIs); iOS simulator CI compiles (2027-01-01),
+      but SDK manifest/device behavior remains unverified.
 - [ ] App Privacy answers and privacy policy URL.
 - [ ] App Review notes including passkey/TOTP, new-device approval, recovery,
       account deletion, report/block and no message history.

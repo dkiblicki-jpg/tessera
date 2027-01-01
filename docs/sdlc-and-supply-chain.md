@@ -53,9 +53,9 @@ PR:
   IaC scan (Checkov/tfsec) + plan
   mobile: Android core+app JVM tests, debug APK, instrumentation test APK and
           API-35 emulator connected test, R8 release AAB; signing only in
-          protected release env; iOS core via `ios-core-build` macOS job (added,
-          result not observed); iOS XcodeGen app/UI via `ios-app-build` (unsigned
-          simulator, added, result not observed); signed app/TestFlight/device
+          protected release env; iOS core via `ios-core-build` macOS job
+          (observed green 2027-01-01); iOS XcodeGen app/UI via `ios-app-build`
+          (unsigned simulator, observed green 2027-01-01); signed app/TestFlight/device
           tests and associated-domain/APNs entitlements absent)
   SBOM generation (CycloneDX): server SBOM + Android :app:androidSbom
           (releaseRuntimeClasspath; no Plugin Portal dependency)
@@ -90,8 +90,9 @@ Tag/release:
 - Build reproducibility: pinned SDK/NDK/Xcode versions via toolchain files;
   document non-reproducible artifacts.
 - iOS CI requires macOS; current Windows dev environment cannot validate iOS
-  build. `ios-core-build` macOS job was added; its result has not been
-  observed — DEV-011.
+  build. `ios-core-build`/`ios-app-build` are observed green (2027-01-01,
+  Xcode 26.0.1, 50+7 tests), but signed/TestFlight/device validation remains
+  outstanding — DEV-011.
 - No dependency confusion: private registry/proxy, scoped packages, lockfile,
   integrity hashes, allowlist for crypto libs.
 

@@ -13,11 +13,11 @@ for beta; they are v1.1, not beta blockers.
 
 | Blocker | What is missing | Who can provide it | Closure criterion |
 |---|---|---|---|
-| iOS build/tests | macOS + Xcode 26.x (Swift 6.2), an Apple Developer team, bundle id, associated domain, App Attest/APNs entitlements | Apple account owner + CI | `ios-core-build` and `ios-app-build` green; signed TestFlight internal build |
+| iOS signed build/TestFlight | Apple Developer team, bundle id, associated domain, App Attest/APNs entitlements, distribution signing | Apple account owner | `ios-core-build` and `ios-app-build` green (observed 2027-01-01); signed TestFlight internal build |
 | Android signing | `TESSERA_RELEASE_STORE_FILE/PASSWORD`, key alias/password; Play Console app + service account | Android release owner | signed AAB accepted by Play internal track |
 | Attestation/push/SMS | Google Cloud project + Play Integrity service account, Firebase project + APNs key, Twilio account | Platform/security owner | real token/push/SMS E2E against staging |
 | Cloud/KMS/infra | AWS account (or chosen cloud), Terraform registry access, staging domain/DNS, KMS key policies, edge WAF deploy access | Platform/SRE owner | `terraform plan` reviewed; staging deployed; `/internal/*` not public |
-| CI/remote | A Git remote (GitHub/GitLab) and Actions/secrets; the folder had no `.git` repository before 2026-12-31 | Repo owner | workflow runs on push; branch protection |
+| CI/remote | Git remote set; CI observed green 2027-01-01; branch protection, protected environments and release secrets still missing | Repo owner | workflow runs on push; branch protection; release secrets in protected environments |
 | Legal/AGPL | Written decision: open-source/AGPL-compatible product, commercial libsignal licence, or replacement | Product + Legal | written legal sign-off before any distribution |
 | Privacy | Privacy policy, Data Safety/App Privacy labels, DPIA, support URL, E2E data inventory | Privacy + Legal | approved policy/labels; no unlisted data |
 | Audits | Independent crypto/protocol review, Android/iOS pentest (MASVS/MASTG), infra review | Security + vendor | high/critical findings fixed or explicitly accepted with owner/date |
@@ -35,14 +35,15 @@ for beta; they are v1.1, not beta blockers.
   link; server-side report intake/moderation remains absent.
 - App icon assets added for Android/iOS and store listings; screenshots,
   feature graphic, localized descriptions and brand approval remain.
-- iOS: 50 core and 7 app tests written, not compiled (no Xcode).
-- Local git repository initialized and initial snapshot committed
-  (`6529eb6`); remote is not configured.
+- iOS: 50 core and 7 app tests observed green in macOS CI (Xcode 26.0.1,
+  unsigned simulator); signed/TestFlight/device validation remains.
+- Local git repository initialized; remote configured and CI observed green
+  2027-01-01 (commit `dcbaef9`); branch protection/release environments remain.
 - OpenAPI v1 now covers device rename, recovery rotation, TOTP reset and all
   passkey list/add/rename/remove endpoints; Redocly lint validates (warnings
   only).
 - Local server production-dependency SBOM generated (CycloneDX, 490
-  components); CI Syft SBOM remains unobserved.
+  components); CI `sbom` and `android-sbom` jobs observed success.
 - Drafts prepared (not approved): [privacy policy](privacy-policy-draft.md),
   [Data Safety/App Privacy mapping](data-safety.md),
   [AGPL options memo](agpl-decision.md), [audit readiness pack](audit-readiness.md),
@@ -57,7 +58,7 @@ for beta; they are v1.1, not beta blockers.
 - Terraform registry/cloud apply and edge WAF deployment.
 - External audits, privacy/legal sign-off, AGPL decision, beta testers and
   on-call staff.
-- Git remote and CI secret configuration.
+- Release/signing secrets, protected CI environments, branch protection.
 
 No local code change can honestly remove these blockers. The project remains
 **pre-production** until the table above is closed and beta exit criteria are
@@ -71,7 +72,8 @@ vendors is exhausted:
 
 - server/relay/auth/push code, migrations, tests and builds;
 - Android code, tests, instrumentation (API37), release build and SBOM;
-- iOS source/tests/privacy manifest/icon assets, still uncompiled;
+- iOS source/tests/privacy manifest/icon assets compiled and tested in macOS
+  CI; signing/TestFlight/device tests still absent;
 - local git repository, OpenAPI coverage, privacy/Data Safety/AGPL/audit/beta/
   store documents and app icon/store assets.
 

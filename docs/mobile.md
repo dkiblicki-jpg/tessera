@@ -35,7 +35,7 @@
 > реализованный объём.
 > iOS `TesseraCore` source: libsignal 0.110.0, SQLCipher 4.22, Secure Enclave,
 > DPoP, relay client, DPoP WebSocket wake, retention, app attestation, TesseraSession bootstrap/reopen, LocalContacts and conversation summaries, auth core (SMS/passkey/TOTP/refresh/devices/recovery/push-token), PasskeyCeremony (ASAuthorization), APNs PushNotificationCoordinator, text/attachment chat transport (fan-out/self-sync/receipts/per-device copies/retry), Android-compatible AttachmentCipher; 50 тестов написаны, macOS CI job `ios-core-build`
-> добавлен, но результат не наблюдался (нет Xcode в окружении). iOS XcodeGen app target/SwiftUI auth+chat/settings/recovery UI, contact QR add/my QR, local contact rename, local chat deletion, local contact removal, clear local history, local block, support-email report link, TOTP reset, device rename, local safety-number/QR verification, new-device approval gate, passkey+TOTP step-up и account deletion добавлены с 7 app unit-тестами как unsigned simulator tests; signed app/TestFlight/device tests, associated-domain provisioning, recovery E2E, account deletion E2E, thumbnails/AV и WS lifecycle не подтверждены. Не считать
+> **observed green 2027-01-01** (Xcode 26.0.1, 50 core + 7 app tests; нет Xcode в локальном окружении). iOS XcodeGen app target/SwiftUI auth+chat/settings/recovery UI, contact QR add/my QR, local contact rename, local chat deletion, local contact removal, clear local history, local block, support-email report link, TOTP reset, device rename, local safety-number/QR verification, new-device approval gate, passkey+TOTP step-up и account deletion добавлены с 7 app unit-тестами как unsigned simulator tests; signed app/TestFlight/device tests, associated-domain provisioning, recovery E2E, account deletion E2E, thumbnails/AV и WS lifecycle не подтверждены. Не считать
 > мобильный клиент production-ready; см. `android/README.md`,
 > `ios/README.md` и `DEV-011`/`DEV-016`.
 
@@ -272,7 +272,7 @@ authenticator; fallback SMS не должен обходить TOTP/passkey.
 На Windows iOS-код не собирается; требуется macOS/Xcode 26 (Swift 6.2), provisioning,
 signing, notarization? iOS app distribution via App Store/TestFlight, not
 notarization. CI job `ios-core-build` (macOS 15, Xcode 26.0.1, iOS Simulator)
-добавлен, но ещё не наблюдался. В этом окружении iOS-модули —
+observed green 2027-01-01 (50 tests). В этом окружении iOS-модули —
 reference source; сборка/тесты должны быть выполнены и отчёты приложены.
 Не считать их проверенными.
 

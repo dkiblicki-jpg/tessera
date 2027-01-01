@@ -112,5 +112,6 @@ off for this beta scope.
 
 ## 8. Status
 
-- Plan exists; execution depends on signed builds, iOS CI, staging/providers
-  and external approvals. No beta date is implied by this document.
+- Plan exists; execution depends on signed builds, staging/providers
+  and external approvals. iOS simulator CI is green (2027-01-01). No beta date
+  is implied by this document.

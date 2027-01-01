@@ -1,15 +1,15 @@
 # TesseraCore (iOS)
 
 **Статус: исходники написаны; CI macOS jobs `ios-core-build`/`ios-app-build`
-добавлены, но компиляция/тесты/сборка приложения в CI ещё не наблюдались.**
-В этом окружении Windows нет Xcode/Swift. Это не production-ready и не
-проверенная сборка. Ни один пункт ниже нельзя считать подтверждённым до
-успешного iOS build/test, app build и device-тестов.
+observed green 2027-01-01 (50 core + 7 app tests, 0 failures, Xcode 26.0.1).**
+В этом окружении Windows нет Xcode/Swift. Это не production-ready: signed
+app/TestFlight, physical-device App Attest/Secure Enclave/APNs/associated-domain
+и device-тесты не подтверждены.
 
 CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 26.0.1,
 iPhone 16 Simulator, `xcodebuild test` для Swift package) и `ios-app-build`
 (XcodeGen → `TesseraApp.xcodeproj`, 7 app unit-тестов, unsigned simulator test).
-Оба добавлены, но ещё не наблюдались; см. [iOS CI evidence](../docs/evidence/2026-12-30-ios-ci.md).
+См. [iOS CI evidence](../docs/evidence/2027-01-01-ci-green.md).
 
 Swift Package `TesseraCore` содержит ядро клиента, auth-core, chat/attachment
 transport и локальные store. `ios/project.yml` и `ios/TesseraApp/` добавляют
@@ -463,7 +463,8 @@ xcodebuild -project TesseraApp.xcodeproj -scheme TesseraApp \
   recovery-code enrollment, device list/approve/revoke, step-up, logout и
   account deletion, `PasskeyCeremony`; SwiftUI auth/recovery UI в `TesseraApp`
   есть; associated-domain entitlement/provisioning и signed app отсутствуют.
-  Auth core компилируется только в macOS CI (результат пока не наблюдался).
+  Auth core компилируется и проходит unit-тесты в macOS CI (50 core tests,
+  observed 2027-01-01); signed app/device auth не подтверждены.
 - **Push:** `TesseraPushCoordinator` реализует permission/registration/token/
   delegate; AppDelegate forwarding в `TesseraApp` есть; real APNs entitlements
   и credentials/device tests отсутствуют. FCM на iOS не используется.

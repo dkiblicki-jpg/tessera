@@ -49,13 +49,15 @@ git push -u origin main
 ### 1.2 Первый прогон
 
 После push откройте Actions и запустите `ci` на `main` (или создайте PR).
-Первый ожидаемый результат:
+Первый прогон уже observed green 2027-01-01: server 75/77, iOS 50+7,
+Android unit + API35 instrumentation 10+1, SBOM/IaC/secret-scan/OpenAPI.
+Дальнейшие изменения должны сохранять этот gate.
 
-- `ios-core-build` и `ios-app-build` дадут реальные compile/test ошибки —
-  это нормально; их нужно исправить до beta.
-- `android-instrumentation` проверит API-35.
-- `iac-validate` проверит Terraform modules.
-- `sbom`/`android-sbom` дадут официальные SBOM.
+- `ios-core-build` и `ios-app-build` — Xcode 26.0.1 simulator, unsigned; signed
+  TestFlight/device tests всё ещё требуют Apple account.
+- `android-instrumentation` проверяет API-35 через KVM-emulator.
+- `iac-validate` проверяет Terraform modules.
+- `sbom`/`android-sbom` дают официальные SBOM.
 
 Секреты для обычного CI не нужны. Текущий CI **не подписывает** release;
 подпись появится только после настройки секретов и release workflow.

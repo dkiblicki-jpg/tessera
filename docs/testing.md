@@ -58,8 +58,8 @@ test, 0 failures** (включая
 `localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v6/local_blocks
 migration; app `ChatUiInstrumentedTest` с fake `ChatBackend` теперь выполняется
 на API 37 после фикса Espresso 3.7.0 и снятия `@SdkSuppress`).
-CI job `android-instrumentation` с API 35 запускает `:core` + `:app`,
-GitHub-запуск ещё не наблюдался. SQLCipher native-library и
+CI job `android-instrumentation` с API 35 запускает `:core` + `:app` и
+observed green 2027-01-01: **10 core + 1 Compose UI**, KVM emulator. SQLCipher native-library и
 PRAGMA row-set дефекты исправлены по результатам запуска; Keystore tests
 fail-closed при недоступном hardware key, физический StrongBox не проверен.
 См. [instrumentation evidence](evidence/2026-12-30-android-instrumentation.md),
@@ -102,10 +102,12 @@ conversation summaries; local block; deleteConversation; recovery rotation/TOTP
 reset client) + App Attest provider; iOS app target: **7 app unit
 tests** (ContactQR payload/parse/manual input, AppConfig URL/pins/device name);
 macOS CI jobs `ios-core-build` (package tests) и `ios-app-build` (XcodeGen
-SwiftUI app + app unit tests, unsigned simulator) добавлены, но **результат ещё
-не наблюдался**; на Windows нет Xcode/Swift. iOS build/tests/app и физические
-Android-устройства не подтверждены.
-См. [iOS CI evidence](evidence/2026-12-30-ios-ci.md).
+SwiftUI app + app unit tests, unsigned simulator) **observed green 2027-01-01**:
+50 core + 7 app tests, 0 failures. На Windows нет Xcode/Swift, поэтому локальная
+компиляция невозможна; signed app/TestFlight/physical iOS device tests не
+подтверждены.
+См. [iOS CI evidence](evidence/2027-01-01-ci-green.md) и
+[iOS CI job details](evidence/2026-12-30-ios-ci.md).
 
 | Файл | Что проверяет |
 |---|---|
@@ -122,8 +124,7 @@ Android-устройства не подтверждены.
 
 Android: `android/core/src/test` + `android/app/src/test` (14 файлов, 92
 теста). Не подтверждено: Android chat UI runtime/E2E, real server WS wake,
-app passkey/HTTP E2E, iOS UI,
-iOS CI build/tests (job добавлен), packet capture, pinning на реальном устройстве, background
+app passkey/HTTP E2E, iOS UI/device tests (simulator CI green), packet capture, pinning на реальном устройстве, background
 purge, physical device/StrongBox, MASVS/MASTG, pentest, privacy review,
 edge WAF deployment (IaC-модуль есть), load/failover multi-instance relay (two-instance wake проверен),
 реальные FCM/APNs credentials и Android FCM token/worker/notification runtime.

@@ -63,8 +63,8 @@ cd ..\android
 
 Optional live PostgreSQL tests require `TEST_DATABASE_URL`; see
 [testing](testing.md). Android instrumentation requires an emulator; API37
-observed: 10 core + 1 Compose UI test. iOS requires macOS/Xcode and is currently
-unverified.
+observed: 10 core + 1 Compose UI test. iOS simulator CI is green (2027-01-01,
+50 core + 7 app tests); signed/device/TestFlight remains unverified.
 
 ## 4. Known residual risks to disclose to the auditor
 
