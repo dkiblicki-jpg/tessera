@@ -137,19 +137,33 @@ available in this pilot build.</p>`,
     if (form.get('csrf') !== context.csrfToken) {
       return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
     }
-    const invite = await deps.service.createInvite();
-    return html(
-      reply,
-      200,
-      page(
-        'Invitation created',
-        `<p>Share this one-time code out of band. It is shown only once.</p>
-<p><code>${escapeHtml(invite.code)}</code></p>
+    try {
+      const invite = await deps.service.createInvite(form.get('localpart') ?? '');
+      return html(
+        reply,
+        200,
+        page(
+          'Invitation created',
+          `<p>Share this one-time code and localpart out of band. The code is shown only once.</p>
+<p>Localpart: <code>${escapeHtml(invite.localpart)}</code> — the user's address is localpart@your-organization-domain.</p>
+<p>Code: <code>${escapeHtml(invite.code)}</code></p>
 <p>Expires: ${escapeHtml(formatDate(invite.expires_at))}</p>
 <p><a href="/admin/invites">Back to invitations</a></p>`,
-        context,
-      ),
-    );
+          context,
+        ),
+      );
+    } catch {
+      return html(
+        reply,
+        400,
+        page(
+          'Invitation not created',
+          `<p>The localpart is invalid (3-32 lowercase ASCII characters; letters, digits, dot, underscore, dash; no leading/trailing separators).</p>
+<p><a href="/admin/invites">Back</a></p>`,
+          context,
+        ),
+      );
+    }
   });
 
   app.get('/admin/users', async (request, reply) => {
@@ -240,6 +254,7 @@ function loginForm(error?: string): string {
 function invitesPage(
   invites: Array<{
     id: string;
+    localpart: string | null;
     expires_at: Date | string;
     consumed_at: Date | string | null;
     created_at: Date | string;
@@ -249,6 +264,8 @@ function invitesPage(
   const rows = invites
     .map(
       (invite) => `<tr><td>${escapeHtml(invite.id)}</td><td>${escapeHtml(
+        invite.localpart ?? '—',
+      )}</td><td>${escapeHtml(
         formatDate(invite.created_at),
       )}</td><td>${escapeHtml(formatDate(invite.expires_at))}</td><td>${
         invite.consumed_at === null ? 'unused' : `used ${escapeHtml(formatDate(invite.consumed_at))}`
@@ -257,10 +274,13 @@ function invitesPage(
     .join('');
   return `<form method="post" action="/admin/invites">
 <input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<label>Localpart <input name="localpart" type="text" required
+  pattern="[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]"></label>
 <button type="submit">Create one-time invite</button>
 </form>
-<table><thead><tr><th>ID</th><th>Created</th><th>Expires</th><th>Status</th></tr></thead>
-<tbody>${rows || '<tr><td colspan="4">No invites yet.</td></tr>'}</tbody></table>`;
+<p>Each localpart is unique in this organization; the address is localpart@this-server-domain.</p>
+<table><thead><tr><th>ID</th><th>Localpart</th><th>Created</th><th>Expires</th><th>Status</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="5">No invites yet.</td></tr>'}</tbody></table>`;
 }
 
 function usersPage(

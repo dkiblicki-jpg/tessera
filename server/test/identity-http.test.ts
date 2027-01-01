@@ -596,7 +596,7 @@ describe('auth HTTP API', () => {
   });
 
   it('redeems an invite into a registration ticket over HTTP', async () => {
-    const invite = await env.service.createInvite(env.clock.now);
+    const invite = await env.service.createInvite('invitee', env.clock.now);
     const response = await app.inject({
       method: 'POST',
       url: '/v1/registration/invite',

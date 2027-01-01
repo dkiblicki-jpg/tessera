@@ -162,6 +162,14 @@ const ALLOWED_STEP_UP_ACTIONS = new Set([
   'passkey.remove',
 ]);
 
+function normalizeLocalpart(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u.test(normalized)) {
+    throw new IdentityInputError('invalid_localpart');
+  }
+  return normalized;
+}
+
 const DpopPublicJwkSchema = z
   .object({
     kty: z.literal('EC'),
@@ -271,20 +279,22 @@ export class IdentityService {
    * no phone/SMS factor and are onboarded with passkey + TOTP + recovery codes.
    */
   async createInvite(
+    localpartInput: string,
     now = this.now(),
     ttlSeconds = 24 * 60 * 60,
-  ): Promise<{ code: string; expires_at: string }> {
+  ): Promise<{ code: string; expires_at: string; localpart: string }> {
     if (!Number.isInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 7 * 24 * 60 * 60) {
       throw new IdentityInputError('invalid_invite_ttl');
     }
+    const localpart = normalizeLocalpart(localpartInput);
     const code = randomBytes(24).toString('base64url');
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
     await this.deps.sql.query(
-      `INSERT INTO registration_invites (id, code_hash, expires_at, created_at)
-       VALUES ($1, $2, $3, $4)`,
-      [randomUUID(), sha256(code), expiresAt, now],
+      `INSERT INTO registration_invites (id, code_hash, expires_at, created_at, localpart)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [randomUUID(), sha256(code), expiresAt, now, localpart],
     );
-    return { code, expires_at: expiresAt.toISOString() };
+    return { code, expires_at: expiresAt.toISOString(), localpart };
   }
 
   /**
@@ -295,32 +305,40 @@ export class IdentityService {
   async redeemInvite(
     code: string,
     now = this.now(),
-  ): Promise<{ ticket: string }> {
+  ): Promise<{ ticket: string; localpart: string }> {
     if (code.length < 24 || code.length > 256) {
       throw new IdentityAuthError('invalid_invite');
     }
     return this.deps.sql.transaction(async (tx) => {
-      const consumed = await tx.query<{ id: string }>(
+      const consumed = await tx.query<{ id: string; localpart: string | null }>(
         `UPDATE registration_invites
             SET consumed_at = $1
           WHERE code_hash = $2
             AND consumed_at IS NULL
             AND expires_at > $3
-          RETURNING id`,
+          RETURNING id, localpart`,
         [now, sha256(code), now],
       );
-      if (consumed.rows[0] === undefined) {
+      const invited = consumed.rows[0];
+      if (invited === undefined || invited.localpart === null) {
         throw new IdentityAuthError('invalid_invite');
+      }
+      const existing = await tx.query<{ id: string }>(
+        `SELECT id FROM accounts WHERE lower(localpart) = $1`,
+        [invited.localpart],
+      );
+      if (existing.rows[0] !== undefined) {
+        throw new IdentityConflictError('address_in_use');
       }
       const accountId = randomUUID();
       await tx.query(
-        `INSERT INTO accounts (id, status, created_at)
-         VALUES ($1, 'pending', $2)`,
-        [accountId, now],
+        `INSERT INTO accounts (id, localpart, status, created_at)
+         VALUES ($1, $2, 'pending', $3)`,
+        [accountId, invited.localpart, now],
       );
       const ticket = await this.createTicket(tx, accountId, 'register', now);
       await this.audit(tx, 'registration.invite', accountId, null, 'success', {});
-      return { ticket };
+      return { ticket, localpart: invited.localpart };
     });
   }
 

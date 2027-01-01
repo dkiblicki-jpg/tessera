@@ -39,8 +39,9 @@ alice@messenger.example.org
   идентификаторами, но cross-org адресация должна быть по `localpart@domain`
   + device routing id.
 
-Нужно проверить, как это ложится на текущие таблицы accounts/contacts: скорее
-всего потребуется отдельный `address`/`domain` и remote-contact model.
+Статус 2027-01-01: `accounts.localpart` и invite localpart добавлены;
+адрес — `localpart@<org-domain>`, localpart уникален в организации.
+Remote-contact model/address resolution API ещё не реализованы.
 
 ## 3. Discovery
 

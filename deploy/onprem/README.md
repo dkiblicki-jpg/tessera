@@ -109,7 +109,9 @@ docker compose exec `
 
 Save the printed `otpauth://` URI in your authenticator. Open
 `https://<SITE_DOMAIN>/admin`, sign in with username + password + TOTP, then
-create a one-time invite under **Invitations**.
+create a one-time invite under **Invitations**. Each invite requires a localpart
+(admin-assigned, 3-32 lowercase ASCII characters); the future address is
+`localpart@<SITE_DOMAIN>`.
 
 The admin UI currently exposes dashboard, invitations, users/devices, and
 audit. Federation allowlist, backup/restore, key rotation, and update controls

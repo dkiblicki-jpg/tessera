@@ -144,15 +144,20 @@ export class AdminService {
     );
   }
 
-  async createInvite(): Promise<{ code: string; expires_at: string }> {
-    const invite = await this.deps.identity.createInvite(this.now());
-    await this.audit('admin.invite.created', 'success', {});
+  async createInvite(
+    localpart: string,
+  ): Promise<{ code: string; expires_at: string; localpart: string }> {
+    const invite = await this.deps.identity.createInvite(localpart, this.now());
+    await this.audit('admin.invite.created', 'success', {
+      localpart: invite.localpart,
+    });
     return invite;
   }
 
   async listInvites(): Promise<
     Array<{
       id: string;
+      localpart: string | null;
       expires_at: Date | string;
       consumed_at: Date | string | null;
       created_at: Date | string;
@@ -160,11 +165,12 @@ export class AdminService {
   > {
     const rows = await this.deps.sql.query<{
       id: string;
+      localpart: string | null;
       expires_at: Date | string;
       consumed_at: Date | string | null;
       created_at: Date | string;
     }>(
-      `SELECT id, expires_at, consumed_at, created_at
+      `SELECT id, localpart, expires_at, consumed_at, created_at
          FROM registration_invites
         ORDER BY created_at DESC
         LIMIT 50`,

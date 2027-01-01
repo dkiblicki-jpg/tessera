@@ -8,6 +8,15 @@ if (databaseUrl === undefined || databaseUrl.trim() === '') {
   process.exit(1);
 }
 
+const localpartInput = process.env.INVITE_LOCALPART ?? '';
+const localpart = localpartInput.trim().toLowerCase();
+if (!/^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u.test(localpart)) {
+  process.stderr.write(
+    'INVITE_LOCALPART must be 3-32 lowercase ASCII characters [a-z0-9._-] with no leading/trailing separator\n',
+  );
+  process.exit(1);
+}
+
 const ttlHours = Number(process.env.INVITE_TTL_HOURS ?? '24');
 if (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 168) {
   process.stderr.write('INVITE_TTL_HOURS must be an integer from 1 to 168\n');
@@ -20,11 +29,15 @@ const sql = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
 
 try {
   await sql`
-    INSERT INTO registration_invites (id, code_hash, expires_at)
-    VALUES (${randomUUID()}, ${sha256(code)}, ${expiresAt})
+    INSERT INTO registration_invites (id, code_hash, expires_at, localpart)
+    VALUES (${randomUUID()}, ${sha256(code)}, ${expiresAt}, ${localpart})
   `;
   process.stdout.write(
-    `${JSON.stringify({ invite_code: code, expires_at: expiresAt.toISOString() })}\n`,
+    `${JSON.stringify({
+      invite_code: code,
+      localpart,
+      expires_at: expiresAt.toISOString(),
+    })}\n`,
   );
 } catch {
   process.stderr.write('invite creation failed; inspect database connectivity/schema\n');

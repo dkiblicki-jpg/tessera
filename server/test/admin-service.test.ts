@@ -63,7 +63,7 @@ describe('AdminService', () => {
       const context = await admin.getSession(login.sessionToken);
       expect(context?.username).toBe('admin');
 
-      const invite = await admin.createInvite();
+      const invite = await admin.createInvite('alice');
       expect(invite.code.length).toBeGreaterThan(20);
       expect(await admin.listInvites()).toHaveLength(1);
 
@@ -115,7 +115,7 @@ describe('AdminService', () => {
         method: 'POST',
         url: '/admin/invites',
         headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-        payload: new URLSearchParams({ csrf: me!.csrfToken }).toString(),
+        payload: new URLSearchParams({ csrf: me!.csrfToken, localpart: 'bob' }).toString(),
       });
       expect(invite.statusCode).toBe(200);
       expect(invite.body).toContain('Invitation created');
