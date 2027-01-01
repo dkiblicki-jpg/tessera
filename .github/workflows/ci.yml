@@ -158,7 +158,7 @@ jobs:
       - run: chmod +x gradlew
       - run: >-
           ./gradlew :core:testDebugUnitTest :core:assembleDebugAndroidTest
-          :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease --no-daemon
+          :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease --no-daemon --stacktrace
 
   android-instrumentation:
     name: android-instrumentation

@@ -7,7 +7,7 @@ final class LocalStoreTests: XCTestCase {
     private var path: String!
     private var database: SQLCipherDatabase!
 
-    override func setUp() throws {
+    override func setUpWithError() throws {
         path = FileManager.default.temporaryDirectory
             .appendingPathComponent("tessera-local-\(UUID().uuidString).sqlite")
             .path
