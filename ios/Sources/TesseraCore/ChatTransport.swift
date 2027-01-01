@@ -803,18 +803,37 @@ public final class ChatTransport {
                 try PublicKey(try Base64URL.decode(prekey.publicKey))
             )
         }
+        let registrationId = UInt32(view.registrationId)
+        let deviceId = UInt32(view.deviceId)
+        let signedPrekeyId = UInt32(view.signedPreKey.id)
+        let signedPrekeySignature = try Base64URL.decode(signedSignature)
+        let kyberPrekeyId = UInt32(view.kyberPreKey.id)
+        let kyberPrekeySignature = try Base64URL.decode(kyberSignature)
+        if let oneTime {
+            return try PreKeyBundle(
+                registrationId: registrationId,
+                deviceId: deviceId,
+                prekeyId: oneTime.0,
+                prekey: oneTime.1,
+                signedPrekeyId: signedPrekeyId,
+                signedPrekey: signed,
+                signedPrekeySignature: signedPrekeySignature,
+                identity: identity,
+                kyberPrekeyId: kyberPrekeyId,
+                kyberPrekey: kyber,
+                kyberPrekeySignature: kyberPrekeySignature
+            )
+        }
         return try PreKeyBundle(
-            registrationId: UInt32(view.registrationId),
-            deviceId: UInt32(view.deviceId),
-            prekeyId: oneTime?.0,
-            prekey: oneTime?.1,
-            signedPrekeyId: UInt32(view.signedPreKey.id),
+            registrationId: registrationId,
+            deviceId: deviceId,
+            signedPrekeyId: signedPrekeyId,
             signedPrekey: signed,
-            signedPrekeySignature: try Base64URL.decode(signedSignature),
+            signedPrekeySignature: signedPrekeySignature,
             identity: identity,
-            kyberPrekeyId: UInt32(view.kyberPreKey.id),
+            kyberPrekeyId: kyberPrekeyId,
             kyberPrekey: kyber,
-            kyberPrekeySignature: try Base64URL.decode(kyberSignature)
+            kyberPrekeySignature: kyberPrekeySignature
         )
     }
 }
