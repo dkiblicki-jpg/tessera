@@ -407,6 +407,7 @@ public final class ChatTransport {
             let encrypted = try AttachmentCipher.encrypt(
                 plaintext,
                 recipientDevice: plan.target.deviceUuid,
+                fileID: AttachmentCipher.randomBytes(AttachmentCipher.fileIdBytes),
                 fileName: fileName,
                 mimeType: mimeType
             )

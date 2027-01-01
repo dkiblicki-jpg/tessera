@@ -68,7 +68,7 @@ public enum AttachmentCipher {
     public static func encrypt(
         _ plaintext: Data,
         recipientDevice: String,
-        fileID: Data = randomBytes(fileIdBytes),
+        fileID: Data,
         fileName: String? = nil,
         mimeType: String? = nil
     ) throws -> EncryptedAttachment {
