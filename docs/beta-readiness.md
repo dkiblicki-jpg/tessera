@@ -87,4 +87,5 @@ local changes would create false progress. The next real step is for the
 project owner to supply the external resources or approve the open legal,
 privacy and security decisions. Step-by-step setup:
 [access-and-beta-setup.md](access-and-beta-setup.md). Next-stage sequencing:
-[next-steps-after-ci.md](next-steps-after-ci.md).
+[next-steps-after-ci.md](next-steps-after-ci.md). Current RF/Android-only plan:
+[android-only-gcp-pilot-plan.md](android-only-gcp-pilot-plan.md).

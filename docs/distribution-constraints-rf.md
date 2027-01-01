@@ -12,6 +12,18 @@ testing. Без этих аккаунтов их выполнить нельзя
 > личность или подставное юрлицо для обхода требований Apple/Google: это
 > нарушение правил, риск блокировки аккаунта и потери приложения.
 
+## 0. Решение владельца (2027-01-01)
+
+- Google Cloud/Firebase доступны.
+- AWS и Twilio недоступны.
+- Android-only internal dogfood без iOS/Play приемлем.
+- Легального иностранного юрлица/партнёра для Apple/Play нет.
+- Домен: `tesseramsg.com`.
+
+Выбран путь A (Android-only internal dogfood). Путь B недоступен. Путь C
+(web) не выбран. Рабочий план:
+[android-only-gcp-pilot-plan.md](android-only-gcp-pilot-plan.md).
+
 ## 1. Что именно блокировано
 
 ### Apple

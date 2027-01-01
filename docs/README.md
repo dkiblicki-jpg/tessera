@@ -26,6 +26,7 @@
 | [access-and-beta-setup.md](access-and-beta-setup.md) | Пошаговая настройка внешних доступов/аккаунтов/legal для beta |
 | [next-steps-after-ci.md](next-steps-after-ci.md) | Что делать после зелёного CI: staging, signing, TestFlight/Play internal, dogfood |
 | [distribution-constraints-rf.md](distribution-constraints-rf.md) | Ограничение Apple/Play для РФ: Android-only pilot, иностранное юрлицо/партнёр, риски |
+| [android-only-gcp-pilot-plan.md](android-only-gcp-pilot-plan.md) | Рабочий план Android-only pilot на GCP: Key Attestation, direct APK, SMS-gap |
 
 > Evidence-файлы в `evidence/` — point-in-time записи. Актуальный статус CI:
 > [2027-01-01-ci-green.md](evidence/2027-01-01-ci-green.md) (все jobs зелёные,
