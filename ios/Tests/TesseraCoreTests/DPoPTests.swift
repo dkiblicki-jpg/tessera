@@ -43,7 +43,7 @@ final class DPoPTests: XCTestCase {
             Base64URL.encode(Data(SHA256.hash(data: Data("access-token".utf8))))
         )
 
-        let publicKey = try P256.Signing.PublicKey(rawRepresentation: key.publicKeyX963)
+        let publicKey = try P256.Signing.PublicKey(x963Representation: key.publicKeyX963)
         let signature = try P256.Signing.ECDSASignature(rawRepresentation: signatureData)
         let signingInput = Data("\(parts[0]).\(parts[1])".utf8)
         XCTAssertTrue(publicKey.isValidSignature(signature, for: signingInput))

@@ -77,7 +77,7 @@ final class RelayClientTests: XCTestCase {
         let proof = try XCTUnwrap(request.value(forHTTPHeaderField: "DPoP"))
         XCTAssertEqual(proof.split(separator: ".").count, 3)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        let body = try XCTUnwrap(request.httpBody)
+        let body = try XCTUnwrap(request.testBody)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         XCTAssertEqual(json["id"] as? String, id)
         XCTAssertEqual(json["recipient_routing_id"] as? String, recipient)

@@ -134,7 +134,7 @@ final class AuthClientTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/v1/registration/sms/start")
         XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["phone"] as? String, "+79990000000")
     }
@@ -154,7 +154,7 @@ final class AuthClientTests: XCTestCase {
         let request = try XCTUnwrap(AuthStubURLProtocol.requests.first)
         XCTAssertEqual(request.url?.path, "/v1/registration/complete")
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["ticket"] as? String, "ticket-1")
         let device = try XCTUnwrap(body["device"] as? [String: Any])
@@ -181,7 +181,7 @@ final class AuthClientTests: XCTestCase {
         XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
         XCTAssertNotNil(request.value(forHTTPHeaderField: "DPoP"))
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["refresh_token"] as? String, "refresh-1")
     }
@@ -209,7 +209,7 @@ final class AuthClientTests: XCTestCase {
             "DPoP access-1"
         )
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(registrationRequest.httpBody)
+            with: XCTUnwrap(registrationRequest.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["provider"] as? String, "apns")
         XCTAssertEqual(body["token"] as? String, "hex-token")
@@ -239,7 +239,7 @@ final class AuthClientTests: XCTestCase {
         let startRequest = try XCTUnwrap(AuthStubURLProtocol.requests.first)
         XCTAssertEqual(startRequest.url?.path, "/v1/auth/recovery/start")
         let startBody = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(startRequest.httpBody)
+            with: XCTUnwrap(startRequest.testBody)
         ) as! [String: Any]
         XCTAssertEqual(startBody["phone"] as? String, "+79990000000")
         XCTAssertEqual(startBody["codes"] as? [String], ["a", "b"])
@@ -300,7 +300,7 @@ final class AuthClientTests: XCTestCase {
             "DPoP access-1"
         )
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["step_up_token"] as? String, "step-up-1")
         XCTAssertEqual(body["code_hashes"] as? [String], hashes)
@@ -332,7 +332,7 @@ final class AuthClientTests: XCTestCase {
             "DPoP access-1"
         )
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["secret_base32"] as? String, "JBSWY3DPEHPK3PXP")
         XCTAssertEqual(body["code"] as? String, "123456")
@@ -365,7 +365,7 @@ final class AuthClientTests: XCTestCase {
             "DPoP access-1"
         )
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["step_up_token"] as? String, "step-up-1")
     }
@@ -393,7 +393,7 @@ final class AuthClientTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/v1/account/passkeys/complete")
         XCTAssertEqual(request.httpMethod, "POST")
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["flow_id"] as? String, "flow-1")
         XCTAssertEqual((body["response"] as? [String: Any])?["id"] as? String, "cred-2")
@@ -449,7 +449,7 @@ final class AuthClientTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/v1/account/passkeys/passkey-1")
         XCTAssertEqual(request.httpMethod, "PATCH")
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["label"] as? String, "iPhone")
     }
@@ -476,7 +476,7 @@ final class AuthClientTests: XCTestCase {
             "DPoP access-1"
         )
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["step_up_token"] as? String, "step-up-1")
     }
@@ -503,7 +503,7 @@ final class AuthClientTests: XCTestCase {
             "DPoP access-1"
         )
         let body = try JSONSerialization.jsonObject(
-            with: XCTUnwrap(request.httpBody)
+            with: XCTUnwrap(request.testBody)
         ) as! [String: Any]
         XCTAssertEqual(body["name"] as? String, "My phone")
     }
