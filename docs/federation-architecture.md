@@ -13,9 +13,9 @@ storage/UI добавлены, remote receive проверен two-transport т�
 In-process two-server integration test (prekeys + envelope) проходит; live
 networked two-server test с TLS/доменами ещё не реализован. On-prem использует
 отдельный federation signing key (`federation-signing.pem`); hosted AWS
-entrypoint пока подписывает auth JWT key. Peer-signed federation responses
-реализованы: responder подписывает тело/request JTI, requester проверяет
-подпись по peer JWKS.
+entrypoint использует `KMS_FEDERATION_SIGNING_KEY_ID` (или fallback на
+`KMS_SIGNING_KEY_ID`). Peer-signed federation responses реализованы: responder
+подписывает тело/request JTI, requester проверяет подпись по peer JWKS.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

@@ -29,6 +29,7 @@ interface RuntimeConfig {
   readonly kmsEncryptionKeyId: string;
   readonly kmsHmacKeyId: string;
   readonly kmsSigningKeyId: string;
+  readonly federationKmsSigningKeyId: string;
   readonly twilioSecretArn: string;
   readonly playIntegritySecretArn: string;
   readonly playIntegrityPackageName: string;
@@ -119,12 +120,15 @@ function additionalOrigins(): string[] {
 function loadConfig(): RuntimeConfig {
   const fingerprints = androidAssetLinkFingerprints();
   const relayDrainUrl = required('RELAY_INTERNAL_DRAIN_URL');
+  const kmsSigningKeyId = required('KMS_SIGNING_KEY_ID');
   return {
     databaseUrl: required('DATABASE_URL'),
     awsRegion: required('AWS_REGION'),
     kmsEncryptionKeyId: required('KMS_ACCOUNT_ENCRYPTION_KEY_ID'),
     kmsHmacKeyId: required('KMS_HMAC_KEY_ID'),
-    kmsSigningKeyId: required('KMS_SIGNING_KEY_ID'),
+    kmsSigningKeyId,
+    federationKmsSigningKeyId:
+      process.env.KMS_FEDERATION_SIGNING_KEY_ID ?? kmsSigningKeyId,
     twilioSecretArn: required('TWILIO_SECRET_ARN'),
     playIntegritySecretArn: required('PLAY_INTEGRITY_SECRET_ARN'),
     playIntegrityPackageName: required('PLAY_INTEGRITY_PACKAGE_NAME'),
@@ -232,6 +236,11 @@ async function main(): Promise<void> {
     hmacKeyId: config.kmsHmacKeyId,
     signingKeyId: config.kmsSigningKeyId,
   });
+  const federationKeys = new AwsKmsKeyService(kmsClient, {
+    accountEncryptionKeyId: config.kmsEncryptionKeyId,
+    hmacKeyId: config.kmsHmacKeyId,
+    signingKeyId: config.federationKmsSigningKeyId,
+  });
   const sms = await loadSmsSender(config);
   const attestation = await loadAttestationVerifier(config);
   const identityConfig = defaultIdentityConfig({
@@ -275,7 +284,7 @@ async function main(): Promise<void> {
   });
   const federation = new FederationService({
     sql,
-    keys,
+    keys: federationKeys,
     ownDomain: identityConfig.rpId,
   });
   const app = buildAuthApp({
@@ -286,6 +295,7 @@ async function main(): Promise<void> {
     internalServiceToken: config.internalServiceToken,
     androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
     federation,
+    federationKeys,
     logger: true,
   });
   registerFederationRoutes(app, {

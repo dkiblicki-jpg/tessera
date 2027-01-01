@@ -1,7 +1,7 @@
-# Dedicated on-prem federation signing key — 2027-01-01
+# Dedicated federation signing key (on-prem and hosted) — 2027-01-01
 
-Separated federation signing from the auth JWT signing key for on-prem
-deployments:
+Separated federation signing from the auth JWT signing key for on-prem and
+hosted deployments:
 
 - `LOCAL_KMS_FEDERATION_PRIVATE_KEY_FILE` and
   `LOCAL_KMS_FEDERATION_SIGNING_KEY_ID`;
@@ -13,8 +13,10 @@ deployments:
   the auth-key set;
 - `FederationService` signs and verifies federation JWTs with the dedicated
   key;
-- on-prem auth passes the dedicated key; the hosted AWS entrypoint still uses
-  its auth signing key until a separate AWS KMS federation key is configured.
+- on-prem auth passes the dedicated key;
+- hosted auth uses `KMS_FEDERATION_SIGNING_KEY_ID` (defaults to
+  `KMS_SIGNING_KEY_ID` for compatibility) and builds a second
+  `AwsKmsKeyService` for federation.
 
 Validation:
 
@@ -27,6 +29,5 @@ Validation:
 
 Still open:
 
-- Hosted AWS federation key separation.
-- Peer-signed federation responses.
 - Android Key Attestation, receipts forwarding and live two-server TLS test.
+- Peer-signed federation responses were implemented in a later slice.
