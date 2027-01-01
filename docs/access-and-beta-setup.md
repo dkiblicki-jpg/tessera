@@ -1,5 +1,10 @@
 # Как закрыть внешние beta-блокеры — пошаговая инструкция
 
+> **Исторический документ (pivot 2027-01-01):** целевая модель теперь
+> self-hosted per-organization, не глобальный cloud. Части про AWS/Twilio/
+> Apple/Play как обязательные глобальные сервисы устарели; актуальная
+> архитектура — [self-hosted-architecture.md](self-hosted-architecture.md).
+
 > Это операционная инструкция для владельца проекта. Не вставляйте реальные
 > секреты в чат, issue, коммиты или `.env` в репозитории. Используйте GitHub
 > Actions secrets, AWS Secrets Manager или другой agreed secret manager.

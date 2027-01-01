@@ -1,5 +1,9 @@
 # Следующий этап после зелёного CI
 
+> **Pivot 2027-01-01:** целевая модель — self-hosted per-organization, не
+> глобальный cloud. Этот файл оставлен как история; актуальный план —
+> [self-hosted-architecture.md](self-hosted-architecture.md).
+
 > **Ограничение (2027-01-01):** получить Apple Developer Program и Google Play
 > Console из РФ невозможно. Разделы про signed TestFlight/Play internal в этом
 > файле требуют легального иностранного юрлица/партнёра. Android-only

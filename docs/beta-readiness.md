@@ -9,6 +9,12 @@ Beta scope per rollout: 1:1 text/photo, generic push, 1:1 key verification,
 new-device approval. Groups and contact discovery are feature-flagged **off**
 for beta; they are v1.1, not beta blockers.
 
+> **Pivot 2027-01-01:** продукт переходит на self-hosted сервер у каждой
+> организации. Глобальный cloud/auth/relay больше не целевая модель;
+> см. [self-hosted-architecture.md](self-hosted-architecture.md). iOS/Play
+> distribution остаются заблокированными без Apple/Google accounts; Android —
+> signed APK/MDM.
+
 ## 1. External resources that are currently missing
 
 | Blocker | What is missing | Who can provide it | Closure criterion |
@@ -16,7 +22,7 @@ for beta; they are v1.1, not beta blockers.
 | iOS signed build/TestFlight | Apple Developer Program + team, bundle id, associated domain, App Attest/APNs entitlements, distribution signing; currently unavailable from РФ | Apple account owner + foreign entity/partner | CI green (2027-01-01); signed TestFlight internal build, or authorized foreign partner/entity |
 | Android signing / Play | Play Console app, Play App Signing, service account; currently unavailable from РФ | Android release owner + foreign entity/partner | signed AAB accepted by Play internal track; or documented Android-only sideload pilot after attestation redesign |
 | Attestation/push/SMS | Google Cloud project + Play Integrity service account, Firebase project + APNs key, Twilio account | Platform/security owner | real token/push/SMS E2E against staging |
-| Cloud/KMS/infra | AWS account (or chosen cloud), Terraform registry access, staging domain/DNS, KMS key policies, edge WAF deploy access | Platform/SRE owner | `terraform plan` reviewed; staging deployed; `/internal/*` not public |
+| Per-org deployment | Customer server, local KMS/HSM or customer KMS, PostgreSQL backup policy, org domain/TLS, admin bootstrap, on-prem packaging/upgrade | Customer + Platform/SRE | install on pilot org; accounts backup/PITR; relay backup off; `/internal/*` private |
 | CI/remote | Git remote set; CI observed green 2027-01-01; branch protection, protected environments and release secrets still missing | Repo owner | workflow runs on push; branch protection; release secrets in protected environments |
 | Legal/AGPL | Written decision: open-source/AGPL-compatible product, commercial libsignal licence, or replacement | Product + Legal | written legal sign-off before any distribution |
 | Privacy | Privacy policy, Data Safety/App Privacy labels, DPIA, support URL, E2E data inventory | Privacy + Legal | approved policy/labels; no unlisted data |

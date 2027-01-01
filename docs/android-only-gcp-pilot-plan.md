@@ -1,5 +1,11 @@
 # Android-only internal dogfood on Google Cloud
 
+> **Superseded (2027-01-01):** концепция изменена на self-hosted per-organization.
+> Глобальный GCP staging для сервера больше не является целевой архитектурой;
+> см. [self-hosted-architecture.md](self-hosted-architecture.md). Этот файл
+> оставлен как история предыдущего плана и для вендорского CI/сайта, не для
+> деплоя сервера заказчика.
+
 Дата: 2027-01-01. Это рабочий план после решений владельца:
 
 - Google Cloud/Firebase — доступны;

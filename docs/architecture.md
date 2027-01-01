@@ -1,5 +1,11 @@
 # 2. Архитектура
 
+> **Pivot 2027-01-01:** целевая модель меняется с одного глобального сервиса
+> на self-hosted сервер у каждой организации. Разделы ниже описывают
+> централизованную модель; перед beta их нужно пересмотреть под per-org
+> trust boundary. См.
+> [self-hosted-architecture.md](self-hosted-architecture.md).
+
 ## 2.1 Инварианты архитектуры
 
 1. **Content plane и account plane разделены физически.** Account plane хранит
