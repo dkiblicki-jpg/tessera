@@ -132,6 +132,7 @@ export class DeviceAuthenticator implements Authenticator {
         algorithms: ['ES256'],
         typ: 'at+jwt',
         clockTolerance: allowedClockSkewSeconds,
+        currentDate: now,
       });
       payload = verified.payload as Record<string, unknown>;
     } catch {
@@ -225,6 +226,7 @@ export async function verifyDpopProof(
       algorithms: ['ES256'],
       typ: 'dpop+jwt',
       clockTolerance: allowedClockSkewSeconds,
+      currentDate: options.now,
     });
     proofPayload = verified.payload as Record<string, unknown>;
   } catch {

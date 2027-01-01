@@ -41,6 +41,7 @@ export class InternalAuthenticator {
         algorithms: ['ES256'],
         typ: 'internal+jwt',
         clockTolerance: 5,
+        currentDate: this.now(),
       });
       payload = verified.payload as Record<string, unknown>;
     } catch {

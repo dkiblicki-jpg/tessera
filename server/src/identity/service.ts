@@ -3217,6 +3217,7 @@ export class IdentityService {
         algorithms: ['ES256'],
         typ: 'step+jwt',
         clockTolerance: 10,
+        currentDate: now,
       });
       payload = verified.payload as Record<string, unknown>;
     } catch {

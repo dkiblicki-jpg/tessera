@@ -35,7 +35,7 @@ variable "log_retention_days" {
   default     = 7
 
   validation {
-    condition     = contains(
+    condition = contains(
       [1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365],
       var.log_retention_days,
     )

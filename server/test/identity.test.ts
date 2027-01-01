@@ -43,6 +43,7 @@ async function decodeAccessToken(
   const result = await jwtVerify(
     token,
     createLocalJWKSet(await env.keys.jwks()),
+    { currentDate: env.clock.now },
   );
   return result.payload as Record<string, unknown>;
 }
