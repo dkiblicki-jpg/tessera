@@ -7,17 +7,22 @@ import { registerFederationRoutes } from '../src/federation/http.js';
 import { FederationService, federationMetadata } from '../src/federation/service.js';
 import { buildAuthApp } from '../src/identity/http.js';
 import { sha256 } from '../src/identity/util.js';
-import { createIdentityEnv, registerAccount } from './identity-support.js';
+import {
+  accessHeaders,
+  createIdentityEnv,
+  registerAccount,
+} from './identity-support.js';
 
 describe('federation resolve HTTP API', () => {
   let env: Awaited<ReturnType<typeof createIdentityEnv>>;
   let app: ReturnType<typeof buildAuthApp>;
   let delivered: RelayEnvelopeInput[];
   let bobRoutingId: string;
+  let bob: Awaited<ReturnType<typeof registerAccount>>;
 
   beforeAll(async () => {
     env = await createIdentityEnv();
-    const bob = await registerAccount(env, '+14155550199');
+    bob = await registerAccount(env, '+14155550199');
     await env.sql.query(`UPDATE accounts SET localpart = 'bob' WHERE id = $1`, [
       bob.accountId,
     ]);
@@ -32,18 +37,59 @@ describe('federation resolve HTTP API', () => {
     const invite = await env.service.createInvite('alice', env.clock.now);
     await env.service.redeemInvite(invite.code, env.clock.now);
 
-    const metadata = federationMetadata(
-      'sender.example',
-      'https://sender.example/_federation/v1',
-      await env.keys.jwks(),
-    );
     const federation = new FederationService({
       sql: env.sql,
-      fetchImpl: async () =>
-        new Response(JSON.stringify(metadata), { status: 200 }),
+      keys: env.keys,
+      ownDomain: 'auth.test',
+      fetchImpl: async (input) => {
+        const url = String(input);
+        if (url.endsWith('/.well-known/tessera-federation.json')) {
+          const domain = new URL(url).hostname;
+          return new Response(
+            JSON.stringify(
+              federationMetadata(
+                domain,
+                `https://${domain}/_federation/v1`,
+                await env.keys.jwks(),
+              ),
+            ),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/prekeys')) {
+          return new Response(
+            JSON.stringify({
+              address: 'bob@partner.example',
+              domain: 'partner.example',
+              localpart: 'bob',
+              account_id: 'remote-account',
+              devices: [
+                {
+                  device_uuid: 'remote-device',
+                  routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
+                  bundle: { identity_key: 'remote-key' },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        if (url.endsWith('/envelopes')) {
+          return new Response(
+            JSON.stringify({
+              envelope_id: '11111111-1111-4111-8111-111111111111',
+              created_at: env.clock.now.toISOString(),
+              expires_at: env.clock.now.toISOString(),
+            }),
+            { status: 201 },
+          );
+        }
+        return new Response('{}', { status: 404 });
+      },
       now: () => env.clock.now,
     });
     await federation.addPeer('sender.example');
+    await federation.addPeer('partner.example');
     const authenticator = new DeviceAuthenticator({
       jwks: createLocalJWKSet(await env.keys.jwks()),
       issuer: env.config.issuer,
@@ -57,6 +103,7 @@ describe('federation resolve HTTP API', () => {
       authenticator,
       keys: env.keys,
       config: env.config,
+      federation,
       logger: false,
     });
     registerFederationRoutes(app, {
@@ -139,6 +186,50 @@ describe('federation resolve HTTP API', () => {
     expect(body.devices[0].bundle.identity_key).toBeTypeOf('string');
     expect(body.devices[0].bundle.signed_prekey.id).toBeTypeOf('number');
     expect(body.devices[0].bundle.one_time_prekey).not.toBeNull();
+  });
+
+  it('exposes remote prekey lookup to an authenticated local device', async () => {
+    const path = '/v1/federation/prekeys?address=bob%40partner.example';
+    const headers = await accessHeaders(
+      env,
+      bob.device,
+      'GET',
+      '/v1/federation/prekeys',
+      bob.tokens.access_token,
+    );
+    const response = await app.inject({ method: 'GET', url: path, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      address: 'bob@partner.example',
+      devices: [{ device_uuid: 'remote-device' }],
+    });
+  });
+
+  it('accepts a remote envelope from an authenticated local device', async () => {
+    const path = '/v1/federation/envelopes';
+    const headers = await accessHeaders(
+      env,
+      bob.device,
+      'POST',
+      path,
+      bob.tokens.access_token,
+    );
+    const response = await app.inject({
+      method: 'POST',
+      url: path,
+      headers,
+      payload: {
+        recipient_address: 'bob@partner.example',
+        id: randomUUID(),
+        recipient_routing_id: bobRoutingId,
+        ciphertext: 'AQID',
+        ttl_seconds: 600,
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().envelope_id).toBe(
+      '11111111-1111-4111-8111-111111111111',
+    );
   });
 
   it('delivers a signed envelope to an active local device', async () => {

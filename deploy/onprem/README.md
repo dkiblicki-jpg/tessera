@@ -115,9 +115,10 @@ create a one-time invite under **Invitations**. Each invite requires a localpart
 
 The admin UI currently exposes dashboard, invitations, users/devices,
 federation peer discovery/allowlist, and audit. Signed address resolution,
-remote prekey/device lookup and server-to-server envelope delivery are
-implemented; the device-facing remote-send API, receipts, backup/restore, key
-rotation, and update controls are not yet implemented.
+remote prekey/device lookup, device-facing federation API and server-to-server
+envelope delivery are implemented; receipts, Android remote-contact
+integration, backup/restore, key rotation, and update controls are not yet
+implemented.
 
 ## 5. Invite-only registration
 

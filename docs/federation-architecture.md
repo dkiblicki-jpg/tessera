@@ -4,9 +4,11 @@
 подписанные server-to-server запросы, address resolution (`/_federation/v1/resolve`),
 remote prekey/device lookup (`/_federation/v1/prekeys`) и server-to-server
 envelope delivery (`/_federation/v1/envelopes` + relay internal enqueue).
-Локальный device-facing API для remote prekey/send, receipts, remote-contact
-UI и Android cross-org messaging ещё не реализованы. Federation signing key
-пока совпадает с auth JWT key; отдельный ключ нужен до production.
+Локальный device-facing API (`GET /v1/federation/prekeys`,
+`POST /v1/federation/envelopes`) реализован; receipts, remote-contact UI,
+Android cross-org messaging и integration в Android ещё не реализованы.
+Federation signing key пока совпадает с auth JWT key; отдельный ключ нужен до
+production.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

@@ -458,6 +458,21 @@ export function federationMetadata(
   };
 }
 
+export function parseFederatedAddress(input: string): {
+  localpart: string;
+  domain: string;
+} {
+  const address = input.trim().toLowerCase();
+  const at = address.lastIndexOf('@');
+  if (at <= 0 || at === address.length - 1) {
+    throw new Error('federation_address_invalid');
+  }
+  return {
+    localpart: normalizeLocalpart(address.slice(0, at)),
+    domain: normalizeDomain(address.slice(at + 1)),
+  };
+}
+
 function normalizeDomain(input: string): string {
   const domain = input.trim().toLowerCase();
   if (!DOMAIN_PATTERN.test(domain)) {

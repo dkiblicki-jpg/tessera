@@ -8,12 +8,21 @@ import helmet from '@fastify/helmet';
 import { z } from 'zod';
 import type { Authenticator, AuthContext } from '../auth.js';
 import { AuthError } from '../auth.js';
-import { decodeRoutingId } from '../domain.js';
+import {
+  MAX_TTL_SECONDS,
+  MIN_TTL_SECONDS,
+  decodeCiphertextBase64Url,
+  decodeRoutingId,
+} from '../domain.js';
 import type { KeyService } from './kms.js';
 import type { IdentityService } from './service.js';
 import type { IdentityConfig } from './config.js';
 import type { DeviceRegistrationInput, PreKeyUploadInput } from './types.js';
-import { federationMetadata } from '../federation/service.js';
+import {
+  federationMetadata,
+  parseFederatedAddress,
+  type FederationService,
+} from '../federation/service.js';
 import {
   IdentityAttestationError,
   IdentityAuthError,
@@ -31,10 +40,23 @@ export interface AuthAppDeps {
   readonly config: IdentityConfig;
   readonly internalServiceToken?: string;
   readonly androidAssetLinkFingerprints?: string[];
+  readonly federation?: FederationService;
   readonly logger?: boolean;
 }
 
 const PhoneSchema = z.object({ phone: z.string().min(1).max(32) }).strict();
+const FederationAddressQuery = z
+  .object({ address: z.string().min(3).max(320) })
+  .strict();
+const RemoteEnvelopeSchema = z
+  .object({
+    recipient_address: z.string().min(3).max(320),
+    id: z.string().uuid(),
+    recipient_routing_id: z.string(),
+    ciphertext: z.string(),
+    ttl_seconds: z.number().int().optional(),
+  })
+  .strict();
 const VerifySmsSchema = z
   .object({
     challenge_id: z.string().uuid(),
@@ -755,6 +777,105 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
     if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
     await deps.service.deleteAccount(auth, body.data.step_up_token);
     return reply.code(202).send({ status: 'deleted' });
+  });
+
+  app.get('/v1/federation/prekeys', async (request, reply) => {
+    if (deps.federation === undefined) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    const auth = await authenticate(request, deps.authenticator);
+    const query = FederationAddressQuery.safeParse(request.query);
+    if (!query.success) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    let address: { localpart: string; domain: string };
+    try {
+      address = parseFederatedAddress(query.data.address);
+    } catch {
+      return reply.code(400).send({ error: 'invalid_address' });
+    }
+    if (address.domain === deps.config.rpId) {
+      return reply.code(400).send({ error: 'local_recipient' });
+    }
+    await deps.service.consumeFederationRate(
+      auth,
+      'federation-prekey',
+      60,
+      5 * 60,
+    );
+    try {
+      const result = await deps.federation.resolvePeerPreKeys(
+        address.domain,
+        address.localpart,
+      );
+      return reply.code(200).send(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'federation_peer_not_allowed') {
+        return reply.code(403).send({ error: 'federation_not_allowed' });
+      }
+      request.log.warn({ error: message }, 'federation prekey request failed');
+      return reply.code(502).send({ error: 'federation_unavailable' });
+    }
+  });
+
+  app.post('/v1/federation/envelopes', async (request, reply) => {
+    if (deps.federation === undefined) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    const auth = await authenticate(request, deps.authenticator);
+    const body = RemoteEnvelopeSchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    let address: { localpart: string; domain: string };
+    try {
+      address = parseFederatedAddress(body.data.recipient_address);
+    } catch {
+      return reply.code(400).send({ error: 'invalid_address' });
+    }
+    if (address.domain === deps.config.rpId) {
+      return reply.code(400).send({ error: 'local_recipient' });
+    }
+    const ttlSeconds = body.data.ttl_seconds;
+    if (
+      ttlSeconds !== undefined &&
+      (ttlSeconds < MIN_TTL_SECONDS || ttlSeconds > MAX_TTL_SECONDS)
+    ) {
+      return reply.code(400).send({ error: 'invalid_ttl' });
+    }
+    let ciphertextLength: number;
+    try {
+      ciphertextLength = decodeCiphertextBase64Url(body.data.ciphertext).length;
+      decodeRoutingId(body.data.recipient_routing_id);
+    } catch {
+      return reply.code(400).send({ error: 'invalid_request' });
+    }
+    if (ciphertextLength > 1024 * 1024) {
+      return reply.code(413).send({ error: 'ciphertext_too_large' });
+    }
+    await deps.service.consumeFederationRate(
+      auth,
+      'federation-send',
+      60,
+      60,
+    );
+    try {
+      const result = await deps.federation.submitEnvelope(address.domain, {
+        id: body.data.id,
+        recipient_routing_id: body.data.recipient_routing_id,
+        ciphertext: body.data.ciphertext,
+        ...(ttlSeconds === undefined ? {} : { ttl_seconds: ttlSeconds }),
+      });
+      return reply.code(201).send(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'federation_peer_not_allowed') {
+        return reply.code(403).send({ error: 'federation_not_allowed' });
+      }
+      request.log.warn({ error: message }, 'federation send failed');
+      return reply.code(502).send({ error: 'federation_unavailable' });
+    }
   });
 
   app.setErrorHandler((error, request, reply) => {

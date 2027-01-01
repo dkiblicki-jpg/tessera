@@ -2662,6 +2662,16 @@ export class IdentityService {
     };
   }
 
+  async consumeFederationRate(
+    auth: AuthContext,
+    scope: string,
+    limit: number,
+    windowSeconds: number,
+    now = this.now(),
+  ): Promise<void> {
+    await this.limiter.consume(scope, auth.deviceId, limit, windowSeconds, now);
+  }
+
   /**
    * Resolve an organization-local address for an allowlisted federation peer.
    * Only the address, account id and account status are exposed; phone/name

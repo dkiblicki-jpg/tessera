@@ -192,6 +192,11 @@ async function main(): Promise<void> {
     replayStore,
     isDeviceActive: (deviceId) => service.isDeviceUsable(deviceId),
   });
+  const federation = new FederationService({
+    sql,
+    keys,
+    ownDomain: identityConfig.rpId,
+  });
   const app = buildAuthApp({
     service,
     authenticator,
@@ -199,12 +204,8 @@ async function main(): Promise<void> {
     config: identityConfig,
     internalServiceToken: config.internalServiceToken,
     androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
+    federation,
     logger: true,
-  });
-  const federation = new FederationService({
-    sql,
-    keys,
-    ownDomain: identityConfig.rpId,
   });
   registerFederationRoutes(app, {
     federation,
