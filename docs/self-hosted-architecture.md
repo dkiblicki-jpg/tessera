@@ -164,7 +164,9 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 
 Текущий код требует AWS KMS/Secrets Manager. Для on-prem нужно:
 
-- интерфейс `KeyService` уже есть; добавить local/customer-KMS adapter;
+- интерфейс `KeyService` уже есть; добавлен `LocalKmsKeyService` (field
+  encryption/HMAC/ES256 JWT, unit tests), но `auth-main` ещё не переключён на
+  него — это следующий шаг;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;
@@ -242,16 +244,21 @@ Self-hosted меняет trust boundary:
    production.
 9. **Admin UI** — обязателен уже к pilot.
 
-Остаётся:
+Технические решения для baseline зафиксированы:
 
-10. **Лицензирование** — AGPL-совместимая поставка или коммерческая лицензия
-    libsignal; нужен юрист.
-11. **Federation allowlist policy** — кто и как добавляет домены, ротация
-    ключей, block/abuse.
-12. **User addressing** — формат `localpart@domain`, правила уникальности и
-    переименования.
-13. **Admin UI scope** — минимальные экраны v0 и стек.
-14. **Backup/federation metadata** — что и сколько хранится.
+10. **Federation** — allowlist-only; signed HTTP + TLS + per-server key;
+    open federation позже.
+11. **User addressing** — `localpart@domain`, admin-assigned, lowercase ASCII.
+12. **Admin UI** — server-rendered minimal web UI на сервере организации.
+13. **Federation metadata** — allowlist/keys пока домен разрешён; envelopes
+    только TTL ≤ 7 дней; логи 7 дней; постоянного архива нет.
+
+Остаётся только:
+
+14. **Лицензирование** — AGPL-совместимая поставка или коммерческая лицензия
+    libsignal; нужен юрист до внешнего pilot.
+15. **Пилотные организации** — нужны 2+ реальных домена/сервера для проверки
+    федерации.
 
 ## 8. Рекомендуемый первый профиль
 

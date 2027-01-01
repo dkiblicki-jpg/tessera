@@ -223,21 +223,33 @@ Pilot-сценарии:
 - проверка, что relay B не имеет backup; A/B не видят plaintext;
 - safety number/key change cross-org.
 
-## 11. Открытые решения
+## 11. Решения 2027-01-01
 
-1. **Open federation или allowlist?** Рекомендация: allowlist на pilot;
-   open — только после anti-abuse/аудита.
-2. **Формат localpart**: администратор задаёт username или генерируется
-   случайный? Нужна политика uniqueness/renaming.
-3. **Может ли заказчик быть недоступен из интернета?** Для cross-org нужен
-   публичный HTTPS endpoint. Air-gapped — отдельный non-federated режим.
-4. **Federation trust**: подписанные HTTP-запросы + allowlist; mTLS нужен ли
-   уже на pilot?
-5. **Admin UI stack/scope**: server-rendered или SPA; какие функции в v0.
-6. **Backup/federation**: хранить ли federation metadata (домены, ключи,
-   receipts) и сколько?
-7. **Legal**: DPA/соглашения между организациями, AGPL, cross-org data flows.
-8. **Key transparency**: вне scope, но safety numbers обязательны.
+Приняты как baseline для pilot:
+
+1. **Federation mode** — allowlist only; open federation не включаем до
+   anti-abuse/audit. Администратор добавляет домен, сверяет fingerprint,
+   может заблокировать.
+2. **Адресация** — `localpart@org-domain`; localpart admin-assigned,
+   lowercase ASCII, 3–32 chars `[a-z0-9._-]`, без leading/trailing separators.
+   Смена адреса не переписывает историю; старый адрес становится недействителен.
+3. **Internet reachability** — каждый сервер, участвующий в федерации, должен
+   иметь публичный HTTPS endpoint. Air-gapped/non-federated режим — отдельная
+   опция, не pilot.
+4. **Server trust** — HTTPS/TLS + подписанные HTTP-запросы federation key +
+   allowlist; mTLS — опционально позже для enterprise.
+5. **Admin UI** — минимальный server-rendered web UI на сервере организации;
+   без SPA-фреймворка на первом этапе. Функции: bootstrap admin, invites,
+   users/devices, federation allowlist, key status/rotation, backup status,
+   audit/health.
+6. **Federation metadata** — allowlist и server keys хранятся, пока домен
+   разрешён; delivery/envelope records — только TTL ≤ 7 дней; никакого
+   постоянного архива сообщений/metadata. Логи — 7 дней, без content.
+7. **Legal** — DPA/соглашения между организациями, AGPL-поставка и cross-org
+   data flows требуют юридического sign-off до внешнего pilot. Инженерное
+   допущение: AGPL-совместимая self-hosted поставка; legal может его изменить.
+8. **Key transparency** — вне scope pilot; safety numbers/key-change warning
+   обязательны для cross-org.
 
 ## 12. Этапы реализации
 
