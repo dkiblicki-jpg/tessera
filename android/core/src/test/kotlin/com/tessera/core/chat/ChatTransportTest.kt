@@ -322,6 +322,7 @@ class ChatTransportTest {
     fun remoteMessageIsDeliveredAndAuthenticatedAcrossTransports() = runBlocking {
         val relay = FakeRelay()
         val bobRelay = relay.transport(bobRouting)
+        val aliceRelay = relay.transport(aliceRouting)
         val aliceSessions = sessions(aliceAccount, 1)
         val bobSessions = sessions(bobAccount, 2)
         val aliceIdentity = DeviceIdentityView(
@@ -330,6 +331,13 @@ class ChatTransportTest {
             routingId = aliceRouting,
             signalDeviceId = 1,
             identityKey = identityKey(aliceSessions),
+        )
+        val bobIdentity = DeviceIdentityView(
+            accountId = bobAccount,
+            deviceUuid = bobDevice,
+            routingId = bobRouting,
+            signalDeviceId = 2,
+            identityKey = identityKey(bobSessions),
         )
         val bobBundle = serverBundle(bobSessions)
         val dummyResolved = ResolvedPreKeyBundle(
@@ -374,7 +382,7 @@ class ChatTransportTest {
             override suspend fun getRemoteDeviceIdentity(
                 address: String,
                 deviceUuid: String,
-            ): DeviceIdentityView = error("unused")
+            ): DeviceIdentityView = bobIdentity
         }
         val bobRemote = object : RemoteFederationTransport {
             override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet =
@@ -386,17 +394,27 @@ class ChatTransportTest {
                 recipientRoutingId: String,
                 ciphertext: ByteArray,
                 ttlSeconds: Long,
-            ): RemoteEnvelopeAck = error("unused")
+            ): RemoteEnvelopeAck {
+                aliceRelay.uploadEnvelope(
+                    id = envelopeId,
+                    recipientRoutingId = recipientRoutingId,
+                    ciphertext = ciphertext,
+                    ttlSeconds = ttlSeconds.toInt(),
+                )
+                return RemoteEnvelopeAck(envelopeId, "created", "expires")
+            }
 
             override suspend fun getRemoteDeviceIdentity(
                 address: String,
                 deviceUuid: String,
             ): DeviceIdentityView = aliceIdentity
         }
+        val aliceHistory = FakeHistory()
+        val bobHistory = FakeHistory()
         val alice = ChatTransport(
             directory = emptyDirectory,
-            relay = relay.transport(aliceRouting),
-            history = FakeHistory(),
+            relay = aliceRelay,
+            history = aliceHistory,
             sessions = aliceSessions,
             localAccountId = aliceAccount,
             localDeviceId = 1,
@@ -410,7 +428,7 @@ class ChatTransportTest {
         val bob = ChatTransport(
             directory = emptyDirectory,
             relay = bobRelay,
-            history = FakeHistory(),
+            history = bobHistory,
             sessions = bobSessions,
             localAccountId = bobAccount,
             localDeviceId = 2,
@@ -419,6 +437,7 @@ class ChatTransportTest {
             clock = { now },
             newId = { UUID.randomUUID().toString() },
             remote = bobRemote,
+            localAddress = "bob@org-b.example",
         )
         val peer = ChatPeer(
             accountId = "bob@org-b.example",
@@ -428,12 +447,17 @@ class ChatTransportTest {
             preKeyBundle = bobBundle,
             remoteAddress = "bob@org-b.example",
         )
-        alice.sendMessage(peer, "remote hello")
+        val messageId = alice.sendMessage(peer, "remote hello")
         val result = bob.receive()
         assertEquals(1, result.messages.size)
         assertEquals("remote hello", result.messages.single().body)
         assertEquals("alice@org-a.example", result.messages.single().peer.remoteAddress)
         assertEquals("alice@org-a.example", result.messages.single().peer.accountId)
+        val aliceSafety = requireNotNull(alice.safetyNumber(peer))
+        val bobSafety = requireNotNull(
+            bob.safetyNumber(result.messages.single().peer),
+        )
+        assertTrue(aliceSafety.matches(bobSafety))
 
         alice.sendAttachment(
             peer,
@@ -447,6 +471,14 @@ class ChatTransportTest {
         assertEquals(
             "alice@org-a.example",
             attachmentResult.messages.single().peer.remoteAddress,
+        )
+
+        bob.sendReceipt(result.messages.single().peer, messageId, "delivered")
+        val receiptResult = alice.receive()
+        assertTrue(receiptResult.failures.toString(), receiptResult.failures.isEmpty())
+        assertEquals(
+            "delivered",
+            aliceHistory.getMessage(messageId)?.status,
         )
     }
 

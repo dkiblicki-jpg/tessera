@@ -207,11 +207,14 @@ class SignalSessionManager(
     }
 
     @Synchronized
-    fun safetyNumber(remoteAddress: SignalProtocolAddress): SafetyNumber {
+    fun safetyNumber(
+        remoteAddress: SignalProtocolAddress,
+        localAddressOverride: SignalProtocolAddress? = null,
+    ): SafetyNumber {
         val remoteIdentity = store.getIdentity(remoteAddress)
             ?: throw IllegalStateException("No known identity for $remoteAddress")
         return SafetyNumbers.compute(
-            localAddress,
+            localAddressOverride ?: localAddress,
             localIdentity,
             remoteAddress,
             remoteIdentity,

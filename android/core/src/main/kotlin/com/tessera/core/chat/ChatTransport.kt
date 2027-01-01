@@ -782,7 +782,14 @@ class ChatTransport(
     fun safetyNumber(peer: ChatPeer): SafetyNumber? {
         val remote = SignalProtocolAddress(peer.signalAccountId, peer.signalDeviceId)
         return try {
-            sessions.safetyNumber(remote)
+            sessions.safetyNumber(
+                remote,
+                if (peer.remoteAddress != null && localAddress != null) {
+                    SignalProtocolAddress(localAddress, localDeviceId)
+                } else {
+                    null
+                },
+            )
         } catch (_: IllegalStateException) {
             null
         }
