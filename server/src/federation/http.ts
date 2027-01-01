@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { decodeRoutingId } from '../domain.js';
 import type { RelayEnqueuer } from '../identity/relay-enqueuer.js';
 import type { IdentityService } from '../identity/service.js';
-import type { FederationService } from './service.js';
+import {
+  FEDERATION_RESPONSE_HEADER,
+  type FederationService,
+} from './service.js';
 
 const ResolveBodySchema = z.object({
   localpart: z.string().min(1).max(64),
@@ -48,13 +51,17 @@ export function registerFederationRoutes(
       return reply.code(400).send({ error: 'invalid_request' });
     }
     try {
-      await deps.federation.verifyIncoming(
+      const verified = await deps.federation.verifyIncoming(
         request.headers.authorization,
         'POST',
         RESOLVE_PATH,
         body,
       );
       const address = await deps.identity.resolveAddress(parsed.data.localpart);
+      reply.header(
+        FEDERATION_RESPONSE_HEADER,
+        await deps.federation.signResponse(verified.jti, RESOLVE_PATH, address),
+      );
       return reply.code(200).send(address);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -87,13 +94,17 @@ export function registerFederationRoutes(
       return reply.code(400).send({ error: 'invalid_request' });
     }
     try {
-      await deps.federation.verifyIncoming(
+      const verified = await deps.federation.verifyIncoming(
         request.headers.authorization,
         'POST',
         PREKEYS_PATH,
         body,
       );
       const bundles = await deps.identity.resolvePreKeyBundles(parsed.data.localpart);
+      reply.header(
+        FEDERATION_RESPONSE_HEADER,
+        await deps.federation.signResponse(verified.jti, PREKEYS_PATH, bundles),
+      );
       return reply.code(200).send(bundles);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
@@ -126,7 +137,7 @@ export function registerFederationRoutes(
       return reply.code(400).send({ error: 'invalid_request' });
     }
     try {
-      await deps.federation.verifyIncoming(
+      const verified = await deps.federation.verifyIncoming(
         request.headers.authorization,
         'POST',
         IDENTITY_PATH,
@@ -135,6 +146,10 @@ export function registerFederationRoutes(
       const identity = await deps.identity.getFederatedDeviceIdentity(
         parsed.data.localpart,
         parsed.data.device_uuid,
+      );
+      reply.header(
+        FEDERATION_RESPONSE_HEADER,
+        await deps.federation.signResponse(verified.jti, IDENTITY_PATH, identity),
       );
       return reply.code(200).send(identity);
     } catch (error) {
@@ -168,7 +183,7 @@ export function registerFederationRoutes(
       return reply.code(400).send({ error: 'invalid_request' });
     }
     try {
-      await deps.federation.verifyIncoming(
+      const verified = await deps.federation.verifyIncoming(
         request.headers.authorization,
         'POST',
         ENVELOPES_PATH,
@@ -191,12 +206,21 @@ export function registerFederationRoutes(
           ? {}
           : { ttl_seconds: parsed.data.ttl_seconds }),
       });
-      reply.header('cache-control', 'no-store');
-      return reply.code(result.status).send({
+      const responseBody = {
         envelope_id: result.envelope_id,
         created_at: result.created_at,
         expires_at: result.expires_at,
-      });
+      };
+      reply.header(
+        FEDERATION_RESPONSE_HEADER,
+        await deps.federation.signResponse(
+          verified.jti,
+          ENVELOPES_PATH,
+          responseBody,
+        ),
+      );
+      reply.header('cache-control', 'no-store');
+      return reply.code(result.status).send(responseBody);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       if (

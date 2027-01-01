@@ -39,12 +39,25 @@ const DOMAIN_PATTERN =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u;
 const FEDERATION_VERSION = 'tessera-federation/1';
 const FEDERATION_AUDIENCE = 'tessera-federation';
+const FEDERATION_RESPONSE_AUDIENCE = 'tessera-federation-response';
+export const FEDERATION_RESPONSE_HEADER = 'x-tessera-federation-response';
 const MAX_METADATA_BYTES = 1_000_000;
 const RESOLVE_PATH = '/_federation/v1/resolve';
 const PREKEYS_PATH = '/_federation/v1/prekeys';
 const ENVELOPES_PATH = '/_federation/v1/envelopes';
 const IDENTITY_PATH = '/_federation/v1/identity';
 const LOCALPART_PATTERN = /^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u;
+
+const FederationResponseClaimsSchema = z.object({
+  iss: z.string(),
+  aud: z.union([z.string(), z.array(z.string())]),
+  iat: z.number().int(),
+  exp: z.number().int(),
+  jti: z.string().min(16),
+  request_jti: z.string().min(16),
+  path: z.string(),
+  body_sha256: z.string().min(20),
+});
 
 const FederationClaimsSchema = z.object({
   iss: z.string(),
@@ -159,7 +172,8 @@ export class FederationService {
     const localpart = normalizeLocalpart(localpartInput);
     const peer = await this.getAllowedPeer(peerDomain);
     const body = { localpart };
-    const token = await this.signRequest(peerDomain, 'POST', RESOLVE_PATH, body);
+    const signed = await this.signRequest(peerDomain, 'POST', RESOLVE_PATH, body);
+    const token = signed.token;
     const fetchImpl = this.deps.fetchImpl ?? fetch;
     let response: Response;
     try {
@@ -179,6 +193,13 @@ export class FederationService {
     }
     if (!response.ok) throw new Error('federation_resolve_failed');
     const raw = (await response.json()) as Partial<ResolvedAddress>;
+    await this.verifyResponse(
+      peerDomain,
+      response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
+      signed.jti,
+      RESOLVE_PATH,
+      raw,
+    );
     if (
       typeof raw.address !== 'string' ||
       typeof raw.domain !== 'string' ||
@@ -211,7 +232,8 @@ export class FederationService {
     const localpart = normalizeLocalpart(localpartInput);
     const peer = await this.getAllowedPeer(peerDomain);
     const body = { localpart };
-    const token = await this.signRequest(peerDomain, 'POST', PREKEYS_PATH, body);
+    const signed = await this.signRequest(peerDomain, 'POST', PREKEYS_PATH, body);
+    const token = signed.token;
     const fetchImpl = this.deps.fetchImpl ?? fetch;
     let response: Response;
     try {
@@ -237,6 +259,13 @@ export class FederationService {
       account_id?: unknown;
       devices?: unknown;
     };
+    await this.verifyResponse(
+      peerDomain,
+      response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
+      signed.jti,
+      PREKEYS_PATH,
+      raw,
+    );
     if (
       raw.domain !== peerDomain ||
       raw.localpart !== localpart ||
@@ -289,7 +318,8 @@ export class FederationService {
     const localpart = normalizeLocalpart(localpartInput);
     const peer = await this.getAllowedPeer(peerDomain);
     const body = { localpart, device_uuid: deviceUuid };
-    const token = await this.signRequest(peerDomain, 'POST', IDENTITY_PATH, body);
+    const signed = await this.signRequest(peerDomain, 'POST', IDENTITY_PATH, body);
+    const token = signed.token;
     const fetchImpl = this.deps.fetchImpl ?? fetch;
     let response: Response;
     try {
@@ -318,6 +348,13 @@ export class FederationService {
       signal_device_id: number;
       identity_key: string;
     }>;
+    await this.verifyResponse(
+      peerDomain,
+      response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
+      signed.jti,
+      IDENTITY_PATH,
+      raw,
+    );
     if (
       typeof raw.account_id !== 'string' ||
       raw.device_uuid !== deviceUuid ||
@@ -351,12 +388,13 @@ export class FederationService {
   }> {
     const peerDomain = normalizeDomain(peerDomainInput);
     const peer = await this.getAllowedPeer(peerDomain);
-    const token = await this.signRequest(
+    const signed = await this.signRequest(
       peerDomain,
       'POST',
       ENVELOPES_PATH,
       envelope,
     );
+    const token = signed.token;
     const fetchImpl = this.deps.fetchImpl ?? fetch;
     let response: Response;
     try {
@@ -383,6 +421,13 @@ export class FederationService {
       created_at?: unknown;
       expires_at?: unknown;
     };
+    await this.verifyResponse(
+      peerDomain,
+      response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
+      signed.jti,
+      ENVELOPES_PATH,
+      raw,
+    );
     if (
       typeof raw.envelope_id !== 'string' ||
       typeof raw.created_at !== 'string' ||
@@ -397,6 +442,79 @@ export class FederationService {
     };
   }
 
+  async signResponse(
+    requestJti: string,
+    path: string,
+    body: unknown,
+  ): Promise<string> {
+    if (this.deps.keys === undefined || this.deps.ownDomain === undefined) {
+      throw new Error('federation_signing_unavailable');
+    }
+    const now = this.now();
+    const iat = Math.floor(now.getTime() / 1000);
+    return this.deps.keys.signJwt({
+      protectedHeader: { typ: 'federation-response+jwt' },
+      payload: {
+        iss: this.deps.ownDomain,
+        aud: FEDERATION_RESPONSE_AUDIENCE,
+        iat,
+        exp: iat + 60,
+        jti: randomUUID(),
+        request_jti: requestJti,
+        path,
+        body_sha256: sha256(
+          Buffer.from(JSON.stringify(body), 'utf8'),
+        ).toString('base64url'),
+      },
+    });
+  }
+
+  async verifyResponse(
+    peerDomainInput: string,
+    token: string | undefined,
+    requestJti: string,
+    path: string,
+    body: unknown,
+  ): Promise<void> {
+    if (token === undefined || token.trim() === '') {
+      throw new Error('federation_response_missing');
+    }
+    const peerDomain = normalizeDomain(peerDomainInput);
+    const peer = await this.getAllowedPeer(peerDomain);
+    let claims: z.infer<typeof FederationResponseClaimsSchema>;
+    try {
+      const verified = await jwtVerify(
+        token,
+        createLocalJWKSet({
+          keys: peer.server_keys.keys as unknown as JWK[],
+        }),
+        {
+          issuer: peerDomain,
+          audience: FEDERATION_RESPONSE_AUDIENCE,
+          typ: 'federation-response+jwt',
+          algorithms: ['ES256'],
+          clockTolerance: 5,
+          currentDate: this.now(),
+        },
+      );
+      claims = FederationResponseClaimsSchema.parse(verified.payload);
+    } catch {
+      throw new Error('federation_response_invalid');
+    }
+    if (claims.request_jti !== requestJti || claims.path !== path) {
+      throw new Error('federation_response_mismatch');
+    }
+    const bodyHash = sha256(
+      Buffer.from(JSON.stringify(body), 'utf8'),
+    ).toString('base64url');
+    if (claims.body_sha256 !== bodyHash) {
+      throw new Error('federation_response_mismatch');
+    }
+    if (claims.exp * 1000 <= this.now().getTime()) {
+      throw new Error('federation_response_expired');
+    }
+  }
+
   /**
    * Verify an inbound signed federation request against the allowlist. The
    * JWT body hash binds the method/path/body; the JTI is one-shot.
@@ -406,7 +524,7 @@ export class FederationService {
     method: string,
     path: string,
     body: unknown,
-  ): Promise<{ sender: string }> {
+  ): Promise<{ sender: string; jti: string }> {
     const match = /^Federation ([A-Za-z0-9._~+/=-]+)$/u.exec(authorization ?? '');
     if (match?.[1] === undefined) throw new Error('federation_auth_missing');
     const token = match[1];
@@ -460,7 +578,7 @@ export class FederationService {
       [sha256(claims.jti), new Date(claims.exp * 1000)],
     );
     if (replay.rows.length === 0) throw new Error('federation_replay');
-    return { sender };
+    return { sender, jti: claims.jti };
   }
 
   private async getAllowedPeer(domain: string): Promise<FederationPeer> {
@@ -480,14 +598,14 @@ export class FederationService {
     method: string,
     path: string,
     body: unknown,
-  ): Promise<string> {
+  ): Promise<{ token: string; jti: string }> {
     if (this.deps.keys === undefined || this.deps.ownDomain === undefined) {
       throw new Error('federation_signing_unavailable');
     }
     const now = this.now();
     const iat = Math.floor(now.getTime() / 1000);
     const jti = randomUUID();
-    return this.deps.keys.signJwt({
+    const token = await this.deps.keys.signJwt({
       protectedHeader: { typ: 'federation+jwt' },
       payload: {
         iss: this.deps.ownDomain,
@@ -504,6 +622,7 @@ export class FederationService {
         ).toString('base64url'),
       },
     });
+    return { token, jti };
   }
 }
 

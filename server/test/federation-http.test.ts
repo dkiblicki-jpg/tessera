@@ -12,6 +12,7 @@ import {
   createIdentityEnv,
   registerAccount,
 } from './identity-support.js';
+import { signedFederationResponse } from './federation-test-support.js';
 
 describe('federation resolve HTTP API', () => {
   let env: Awaited<ReturnType<typeof createIdentityEnv>>;
@@ -46,7 +47,7 @@ describe('federation resolve HTTP API', () => {
       sql: env.sql,
       keys: env.keys,
       ownDomain: 'auth.test',
-      fetchImpl: async (input) => {
+      fetchImpl: async (input, init) => {
         const url = String(input);
         if (url.endsWith('/.well-known/tessera-federation.json')) {
           const domain = new URL(url).hostname;
@@ -61,45 +62,49 @@ describe('federation resolve HTTP API', () => {
             { status: 200 },
           );
         }
+        const authorization =
+          new Headers(init?.headers).get('authorization') ?? undefined;
+        const respond = async (status: number, body: unknown) =>
+          new Response(JSON.stringify(body), {
+            status,
+            headers: await signedFederationResponse(
+              env,
+              'partner.example',
+              authorization,
+              new URL(url).pathname,
+              body,
+            ),
+          });
         if (url.endsWith('/prekeys')) {
-          return new Response(
-            JSON.stringify({
-              address: 'bob@partner.example',
-              domain: 'partner.example',
-              localpart: 'bob',
-              account_id: 'remote-account',
-              devices: [
-                {
-                  device_uuid: 'remote-device',
-                  routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
-                  bundle: { identity_key: 'remote-key' },
-                },
-              ],
-            }),
-            { status: 200 },
-          );
+          return respond(200, {
+            address: 'bob@partner.example',
+            domain: 'partner.example',
+            localpart: 'bob',
+            account_id: 'remote-account',
+            devices: [
+              {
+                device_uuid: 'remote-device',
+                routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
+                bundle: { identity_key: 'remote-key' },
+              },
+            ],
+          });
         }
         if (url.endsWith('/identity')) {
-          return new Response(
-            JSON.stringify({
-              account_id: 'remote-account',
-              device_uuid: '22222222-2222-4222-8222-222222222222',
-              routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
-              signal_device_id: 4,
-              identity_key: 'remote-identity',
-            }),
-            { status: 200 },
-          );
+          return respond(200, {
+            account_id: 'remote-account',
+            device_uuid: '22222222-2222-4222-8222-222222222222',
+            routing_id: 'AAAAAAAAAAAAAAAAAAAAAA',
+            signal_device_id: 4,
+            identity_key: 'remote-identity',
+          });
         }
         if (url.endsWith('/envelopes')) {
-          return new Response(
-            JSON.stringify({
-              envelope_id: '11111111-1111-4111-8111-111111111111',
-              created_at: env.clock.now.toISOString(),
-              expires_at: env.clock.now.toISOString(),
-            }),
-            { status: 201 },
-          );
+          return respond(201, {
+            envelope_id: '11111111-1111-4111-8111-111111111111',
+            created_at: env.clock.now.toISOString(),
+            expires_at: env.clock.now.toISOString(),
+          });
         }
         return new Response('{}', { status: 404 });
       },

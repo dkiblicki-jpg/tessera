@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { FederationService, federationMetadata } from '../src/federation/service.js';
 import { createIdentityEnv } from './identity-support.js';
+import { signedFederationResponse } from './federation-test-support.js';
 
 describe('FederationService discovery allowlist', () => {
   it('discovers, allows, lists and removes a peer', async () => {
@@ -60,16 +61,23 @@ describe('FederationService discovery allowlist', () => {
             return new Response(JSON.stringify(metadataFor(domain)), { status: 200 });
           }
           capturedAuthorization = new Headers(init?.headers).get('authorization') ?? '';
-          return new Response(
-            JSON.stringify({
-              address: 'alice@partner.example',
-              domain: 'partner.example',
-              localpart: 'alice',
-              account_id: 'acc-1',
-              status: 'active',
-            }),
-            { status: 200 },
-          );
+          const responseBody = {
+            address: 'alice@partner.example',
+            domain: 'partner.example',
+            localpart: 'alice',
+            account_id: 'acc-1',
+            status: 'active',
+          };
+          return new Response(JSON.stringify(responseBody), {
+            status: 200,
+            headers: await signedFederationResponse(
+              env,
+              'partner.example',
+              capturedAuthorization,
+              new URL(url).pathname,
+              responseBody,
+            ),
+          });
         },
       });
       await federation.addPeer('partner.example');
@@ -85,7 +93,7 @@ describe('FederationService discovery allowlist', () => {
           '/_federation/v1/resolve',
           { localpart: 'alice' },
         ),
-      ).resolves.toEqual({ sender: 'sender.example' });
+      ).resolves.toMatchObject({ sender: 'sender.example' });
       await expect(
         federation.verifyIncoming(
           capturedAuthorization,
@@ -122,14 +130,21 @@ describe('FederationService discovery allowlist', () => {
           }
           capturedAuthorization = new Headers(init?.headers).get('authorization') ?? '';
           capturedBody = String(init?.body ?? '');
-          return new Response(
-            JSON.stringify({
-              envelope_id: '11111111-1111-4111-8111-111111111111',
-              created_at: env.clock.now.toISOString(),
-              expires_at: env.clock.now.toISOString(),
-            }),
-            { status: 201 },
-          );
+          const responseBody = {
+            envelope_id: '11111111-1111-4111-8111-111111111111',
+            created_at: env.clock.now.toISOString(),
+            expires_at: env.clock.now.toISOString(),
+          };
+          return new Response(JSON.stringify(responseBody), {
+            status: 201,
+            headers: await signedFederationResponse(
+              env,
+              'partner.example',
+              capturedAuthorization,
+              new URL(url).pathname,
+              responseBody,
+            ),
+          });
         },
       });
       await federation.addPeer('partner.example');

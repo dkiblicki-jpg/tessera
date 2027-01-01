@@ -14,7 +14,8 @@ In-process two-server integration test (prekeys + envelope) проходит; li
 networked two-server test с TLS/доменами ещё не реализован. On-prem использует
 отдельный federation signing key (`federation-signing.pem`); hosted AWS
 entrypoint пока подписывает auth JWT key. Peer-signed federation responses
-ещё не реализованы.
+реализованы: responder подписывает тело/request JTI, requester проверяет
+подпись по peer JWKS.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 
