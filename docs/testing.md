@@ -7,9 +7,9 @@ review).
 
 ## 10.1 Текущие подтверждённые результаты (2027-01-01)
 
-`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 14 test files / 83 tests
+`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 14 test files / 84 tests
 passed; 2 optional live PostgreSQL tests (wake bus, two-instance relay) are
-skipped without `TEST_DATABASE_URL` (16 files / 85 tests including live).
+skipped without `TEST_DATABASE_URL` (16 files / 86 tests including live).
 One-shot attestation replay cache `attestation_replays` (hash-only, 10 min)
 and Play Integrity challenge binding (ticket → nonce) are covered by identity
 and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.md),
@@ -17,14 +17,14 @@ and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.
 device rename/passkey HTTP routes are covered by
 [HTTP route evidence](evidence/2026-12-31-http-device-passkey-routes.md). Local
 KMS field/HMAC/JWT adapters are covered by `test/local-kms.test.ts`; invite-only onboarding is covered by `test/invite-onboarding.test.ts` and the HTTP invite route test.
-Android `:core` unit tests: 74 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
+Android `:core` unit tests: 75 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
 AuthApi/device registration, prekey/resolve/upload/device identity, SMS
 lost-TOTP fallback client, TOTP/Argon2,
 relay + 401 token refresh, retention, libsignal session store/server-bundle
 conversion, EnvelopeCodec, ChatTransport send/receive/reply + forged header
 rejection, safety-number match/verify and DPoP WebSocket wake over pinned TLS);
 `assembleDebug` успешен.
-Android `:app` (auth/account + 1:1 chat UI + contact QR add/my QR + attachments/FCM push client): **36
+Android `:app` (auth/account + 1:1 chat UI + contact QR add/my QR + attachments/FCM push client): **38
 JVM tests, 0 failures** ([contact QR evidence](evidence/2026-12-31-android-contact-qr.md),
 [safety-number QR evidence](evidence/2026-12-31-android-safety-number-qr.md),
 [full 72h recovery evidence](evidence/2026-12-31-android-full-recovery.md),
@@ -122,7 +122,7 @@ SwiftUI app + app unit tests, unsigned simulator) **observed green 2027-01-01**:
 | `server/test/twilio-sms.test.ts` | Twilio form/auth, отсутствие разбора/логирования тела |
 | `server/test/webauthn-smoke.test.ts` | реальные CBOR/DER WebAuthn ответы проходят SimpleWebAuthn |
 
-Android: `android/core/src/test` + `android/app/src/test` (14 файлов, 92
+Android: `android/core/src/test` + `android/app/src/test` (18 файлов, 113
 теста). Не подтверждено: Android chat UI runtime/E2E, real server WS wake,
 app passkey/HTTP E2E, iOS UI/device tests (simulator CI green), packet capture, pinning на реальном устройстве, background
 purge, physical device/StrongBox, MASVS/MASTG, pentest, privacy review,

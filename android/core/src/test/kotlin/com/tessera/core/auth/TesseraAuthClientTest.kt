@@ -50,6 +50,23 @@ class TesseraAuthClientTest {
     }
 
     @Test
+    fun redeemInviteReturnsRegistrationTicket() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"ticket":"ticket-invite"}"""),
+        )
+        val ticket = client.redeemInvite("invite-code-12345678901234567890")
+        assertEquals("ticket-invite", ticket)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/v1/registration/invite", request.path)
+        assertEquals(
+            "invite-code-12345678901234567890",
+            JSONObject(request.body.readUtf8()).getString("code"),
+        )
+        assertNull(request.getHeader("Authorization"))
+    }
+
+    @Test
     fun completeRegistrationSendsDeviceShapeAndStoresTokens() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(201).setBody(tokens("access-1", "refresh-1")),

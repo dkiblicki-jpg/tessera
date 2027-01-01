@@ -15,6 +15,36 @@ HSM. Do not present it as production-ready.
 - The host must be able to reach the internet for the pilot's Android devices.
 - Do not expose PostgreSQL ports publicly.
 
+## 0. Android client configuration
+
+The current APK requires the server's HTTPS URL and **two SPKI pins** at
+enrollment. Current SPKI pin:
+
+```bash
+openssl s_client -servername messenger.example.org \
+  -connect messenger.example.org:443 </dev/null 2>/dev/null \
+  | openssl x509 -pubkey -noout \
+  | openssl pkey -pubin -outform der \
+  | openssl dgst -sha256 -binary | openssl enc -base64
+```
+
+Prefix the result with `sha256/`. A second pin should be prepared for the
+backup certificate. **Let's Encrypt/Caddy automatic certificates rotate and
+will break pinning unless the client is updated**; for a pinned pilot use a
+customer-managed certificate/CA with controlled SPKI rotation, or plan an app
+update before renewal. The current server expects pins by design; this is an
+open operational compromise.
+
+Release signing certificate fingerprints for Android passkeys/assetlinks:
+
+```bash
+keytool -list -v -keystore upload.jks -alias upload
+```
+
+Put the SHA-256 fingerprint(s) in `ANDROID_ASSETLINKS_SHA256`; the auth server
+derives the `android:apk-key-hash:` origins and serves
+`/.well-known/assetlinks.json`.
+
 ## 1. Prepare keys
 
 On the host (Node 24 + pnpm):

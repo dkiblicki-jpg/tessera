@@ -10,8 +10,29 @@ class TesseraApplication : Application() {
      * database handle and one auth/token store. Failures are kept as a Result
      * so MainActivity can show the same fail-closed setup screen.
      */
-    val dependenciesResult: Result<AppDependencies> by lazy {
-        runCatching { AppDependencies.create(applicationContext) }
+    val serverConfigStore: ServerConfigStore by lazy {
+        ServerConfigStore(applicationContext)
+    }
+
+    private var dependencies: Result<AppDependencies>? = null
+
+    val dependenciesResult: Result<AppDependencies>
+        get() {
+            dependencies?.let { return it }
+            val result = runCatching {
+                val stored = serverConfigStore.load()
+                    ?: throw AppConfigException("Server is not configured")
+                AppDependencies.create(
+                    applicationContext,
+                    AppConfig.fromServerConfig(stored),
+                )
+            }
+            dependencies = result
+            return result
+        }
+
+    fun reloadDependencies() {
+        dependencies = null
     }
 
     /** Serializes libsignal send/receive across foreground UI and push worker. */

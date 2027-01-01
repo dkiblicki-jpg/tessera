@@ -26,7 +26,7 @@ enum class AppPhase {
     Loading, Welcome, Register, Login, Recovery, Home, Pending, Fatal,
 }
 
-enum class RegisterStep { Phone, Sms, Passkey, Totp, Recovery, Device }
+enum class RegisterStep { Invite, Passkey, Totp, Recovery, Device }
 
 enum class LoginStep { Passkey, Totp }
 
@@ -46,7 +46,7 @@ enum class RecoveryMode {
 }
 
 data class RegisterUiState(
-    val step: RegisterStep = RegisterStep.Phone,
+    val step: RegisterStep = RegisterStep.Invite,
     val phone: String = "",
     val challengeId: String? = null,
     val ticket: String? = null,
@@ -239,29 +239,12 @@ class AuthViewModel(
     // Registration
     // ------------------------------------------------------------------
 
-    fun submitPhone(phone: String) {
+    fun submitInvite(code: String) {
         runOperation {
-            val started = withContext(ioDispatcher) { auth.startSms(phone.trim()) }
+            val ticket = withContext(ioDispatcher) { auth.redeemInvite(code.trim()) }
             _state.value = _state.value.copy(
                 register = _state.value.register.copy(
-                    phone = phone.trim(),
-                    challengeId = started.challengeId,
-                    step = RegisterStep.Sms,
-                ),
-            )
-        }
-    }
-
-    fun verifySms(code: String) {
-        val challengeId = _state.value.register.challengeId ?: return
-        runOperation {
-            val verified = withContext(ioDispatcher) { auth.verifySms(challengeId, code.trim()) }
-            if (verified.mode != "registration" || verified.ticket == null) {
-                throw PasskeyException("An account already exists for this phone. Use Sign in.")
-            }
-            _state.value = _state.value.copy(
-                register = _state.value.register.copy(
-                    ticket = verified.ticket,
+                    ticket = ticket,
                     step = RegisterStep.Passkey,
                 ),
             )

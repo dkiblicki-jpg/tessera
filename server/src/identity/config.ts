@@ -2,6 +2,7 @@ export interface IdentityConfig {
   readonly rpName: string;
   readonly rpId: string;
   readonly expectedOrigin: string;
+  readonly additionalOrigins: string[];
   readonly publicOrigin: string;
   readonly issuer: string;
   readonly audience: string;
@@ -21,6 +22,7 @@ export const defaultIdentityConfig = (
   rpName: 'Tessera',
   rpId: 'auth.tessera.example',
   expectedOrigin: 'https://auth.tessera.example',
+  additionalOrigins: [],
   publicOrigin: 'https://auth.tessera.example',
   issuer: 'https://auth.tessera.example',
   audience: 'tessera-api',

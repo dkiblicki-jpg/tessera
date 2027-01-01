@@ -142,6 +142,18 @@ class TesseraAuthClient(
         )
     }
 
+    suspend fun redeemInvite(code: String): String {
+        val json = parseResponse(
+            executeRaw(
+                "POST",
+                "/v1/registration/invite",
+                JSONObject().put("code", code),
+                AuthMode.NONE,
+            ),
+        )
+        return requireString(json, "ticket")
+    }
+
     suspend fun verifySms(challengeId: String, code: String): SmsVerify {
         val json = parseResponse(
             executeRaw(

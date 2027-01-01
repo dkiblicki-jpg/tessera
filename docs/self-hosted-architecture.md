@@ -80,6 +80,11 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 
 ### 3.1 Runtime-конфигурация и enrollment
 
+Статус 2027-01-01: добавлены runtime config store, экран ввода URL/org/двух
+SPKI pins и invite-регистрация в Android UI; сервер принимает
+`AUTH_ADDITIONAL_ORIGINS` и отдаёт `/.well-known/assetlinks.json` по
+`ANDROID_ASSETLINKS_SHA256`. Android Key Attestation ещё не подключён.
+
 Нужно добавить экран/поток «Подключиться к организации»:
 
 - ввод/сканирование QR: server URL, org display name, invite token,

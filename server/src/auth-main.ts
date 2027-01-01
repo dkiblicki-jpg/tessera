@@ -37,6 +37,8 @@ interface RuntimeConfig {
   readonly rpId: string;
   readonly rpName: string;
   readonly expectedOrigin: string;
+  readonly additionalOrigins: string[];
+  readonly androidAssetLinkFingerprints: string[];
   readonly publicOrigin: string;
   readonly issuer: string;
   readonly audience: string;
@@ -60,7 +62,42 @@ function httpsUrl(name: string, value: string): string {
   return url.toString();
 }
 
+function androidAssetLinkFingerprints(): string[] {
+  return (process.env.ANDROID_ASSETLINKS_SHA256 ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value !== '')
+    .map((value) => {
+      const hex = value.replaceAll(':', '').toUpperCase();
+      if (!/^[0-9A-F]{64}$/u.test(hex)) {
+        throw new Error('ANDROID_ASSETLINKS_SHA256 entries must be SHA-256 hex fingerprints');
+      }
+      return hex.match(/.{2}/gu)?.join(':') ?? '';
+    });
+}
+
+function androidOrigins(fingerprints: readonly string[]): string[] {
+  return fingerprints.map((fingerprint) => {
+    const hex = fingerprint.replaceAll(':', '');
+    return `android:apk-key-hash:${Buffer.from(hex, 'hex').toString('base64url')}`;
+  });
+}
+
+function additionalOrigins(): string[] {
+  return (process.env.AUTH_ADDITIONAL_ORIGINS ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value !== '')
+    .map((value) => {
+      if (!value.startsWith('https://') && !value.startsWith('android:apk-key-hash:')) {
+        throw new Error('AUTH_ADDITIONAL_ORIGINS entries must be https:// or android:apk-key-hash: origins');
+      }
+      return value;
+    });
+}
+
 function loadConfig(): RuntimeConfig {
+  const fingerprints = androidAssetLinkFingerprints();
   return {
     databaseUrl: required('DATABASE_URL'),
     awsRegion: required('AWS_REGION'),
@@ -85,6 +122,11 @@ function loadConfig(): RuntimeConfig {
       'AUTH_EXPECTED_ORIGIN',
       required('AUTH_EXPECTED_ORIGIN'),
     ),
+    additionalOrigins: [
+      ...additionalOrigins(),
+      ...androidOrigins(fingerprints),
+    ],
+    androidAssetLinkFingerprints: fingerprints,
     publicOrigin: httpsUrl('AUTH_PUBLIC_ORIGIN', required('AUTH_PUBLIC_ORIGIN')),
     issuer: required('AUTH_ISSUER'),
     audience: required('AUTH_AUDIENCE'),
@@ -173,6 +215,7 @@ async function main(): Promise<void> {
     rpName: config.rpName,
     rpId: config.rpId,
     expectedOrigin: new URL(config.expectedOrigin).origin,
+    additionalOrigins: config.additionalOrigins,
     publicOrigin: new URL(config.publicOrigin).origin,
     issuer: config.issuer,
     audience: config.audience,
@@ -207,6 +250,7 @@ async function main(): Promise<void> {
     keys,
     config: identityConfig,
     internalServiceToken: config.internalServiceToken,
+    androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
     logger: true,
   });
 

@@ -2,6 +2,7 @@ package com.tessera.app
 
 import android.content.Context
 import com.tessera.core.auth.AndroidKeystoreDpopKey
+import com.tessera.core.auth.AttestationProvider
 import com.tessera.core.auth.AuthTokenStore
 import com.tessera.core.auth.DpopProofFactory
 import com.tessera.core.auth.EncryptedAuthTokenStore
@@ -18,6 +19,7 @@ data class AuthConfig(
     val baseUrl: String,
     val pins: List<String>,
     val playIntegrityCloudProjectNumber: Long = 0,
+    val orgName: String = "",
 )
 
 object AppConfig {
@@ -62,6 +64,21 @@ object AppConfig {
             baseUrl = baseUrl,
             pins = pins,
             playIntegrityCloudProjectNumber = cloudProjectNumber,
+            orgName = url.host,
+        )
+    }
+
+    fun fromServerConfig(config: ServerConfig): AuthConfig {
+        val normalized = ServerConfigValidator.normalize(
+            config.baseUrl,
+            config.pins,
+            config.orgName,
+        )
+        return AuthConfig(
+            baseUrl = normalized.baseUrl,
+            pins = normalized.pins,
+            playIntegrityCloudProjectNumber = 0,
+            orgName = normalized.orgName,
         )
     }
 }
@@ -82,8 +99,7 @@ class AppDependencies private constructor(
          * hardware-backed Keystore are fatal; no network client or local DB is
          * created in that case.
          */
-        fun create(context: Context): AppDependencies {
-            val config = AppConfig.fromBuildConfig()
+        fun create(context: Context, config: AuthConfig): AppDependencies {
             val appContext = context.applicationContext
             val dpopKey = try {
                 AndroidKeystoreDpopKey.getOrCreate(appContext)
@@ -96,10 +112,14 @@ class AppDependencies private constructor(
                 pins = config.pins,
                 dpopProofFactory = DpopProofFactory(dpopKey),
                 tokenStore = credentials,
-                attestationProvider = PlayIntegrityAttestation(
-                    appContext,
-                    config.playIntegrityCloudProjectNumber,
-                ),
+                attestationProvider = if (config.playIntegrityCloudProjectNumber > 0) {
+                    PlayIntegrityAttestation(
+                        appContext,
+                        config.playIntegrityCloudProjectNumber,
+                    )
+                } else {
+                    AttestationProvider { _ -> null }
+                },
             )
             val devices = AndroidDeviceProvisioner(appContext)
             val preferences = SharedPreferencesSessionStore(appContext)

@@ -250,36 +250,29 @@ private fun RegisterScreen(viewModel: AuthViewModel, state: AppState) {
     ) {
         Banner(state, viewModel::dismissError)
         when (state.register.step) {
-            RegisterStep.Phone -> {
-                var phone by rememberSaveable { mutableStateOf("") }
-                Text("Step 1 of 6 · Phone")
+            RegisterStep.Invite -> {
+                var code by rememberSaveable { mutableStateOf("") }
+                Text("Step 1 of 5 · Invite")
+                Text("Enter the one-time invite code from your organization administrator.")
                 OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("Phone number (E.164)") },
+                    value = code,
+                    onValueChange = { code = it },
+                    label = { Text("Invite code") },
                     singleLine = true,
                     enabled = !state.busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                PrimaryButton("Send code", !state.busy && phone.isNotBlank()) {
-                    viewModel.submitPhone(phone)
-                }
-            }
-            RegisterStep.Sms -> {
-                var code by rememberSaveable { mutableStateOf("") }
-                Text("Step 2 of 6 · SMS verification")
-                CodeField("6-digit SMS code", code, { code = it }, !state.busy)
-                PrimaryButton("Verify code", !state.busy && code.length == 6) {
-                    viewModel.verifySms(code)
+                PrimaryButton("Redeem invite", !state.busy && code.isNotBlank()) {
+                    viewModel.submitInvite(code)
                 }
             }
             RegisterStep.Passkey -> {
-                Text("Step 3 of 6 · Passkey")
+                Text("Step 2 of 5 · Passkey")
                 Text("Create a passkey in Android Credential Manager. The private key never leaves the authenticator.")
                 PrimaryButton("Create passkey", !state.busy) { viewModel.createPasskey() }
             }
             RegisterStep.Totp -> {
-                Text("Step 4 of 6 · Authenticator")
+                Text("Step 3 of 5 · Authenticator")
                 Text("Add this secret to your authenticator app, then enter the current 6-digit code. The app does not generate the second factor on this device as a replacement.")
                 val uri = state.register.totpUri
                 if (uri == null) {
@@ -306,7 +299,7 @@ private fun RegisterScreen(viewModel: AuthViewModel, state: AppState) {
                 }
             }
             RegisterStep.Recovery -> {
-                Text("Step 5 of 6 · Recovery codes")
+                Text("Step 4 of 5 · Recovery codes")
                 Text("These ten single-use codes are shown once. Store them offline. The server receives only Argon2id hashes.")
                 if (state.register.recoveryCodes.isEmpty()) {
                     PrimaryButton("Generate recovery codes", !state.busy) {
@@ -335,7 +328,7 @@ private fun RegisterScreen(viewModel: AuthViewModel, state: AppState) {
                 }
             }
             RegisterStep.Device -> {
-                Text("Step 6 of 6 · Device")
+                Text("Step 5 of 5 · Device")
                 Text("Register this device's public Signal prekeys and DPoP key. The server never receives private keys.")
                 PrimaryButton("Register this device", !state.busy) {
                     viewModel.registerDevice()

@@ -44,7 +44,7 @@ device identity card,
 DPoP WebSocket wake, Play Integrity + App Attest server verifiers and Android/iOS providers (not E2E/credentials), Postgres LISTEN/NOTIFY wake bus (two-instance live relay tested), relay per-device rate
 limits, 2-code/72h recovery reset, lost-passkey/lost-TOTP recovery, SMS
 fallback for lost TOTP (after passkey) and lost passkey (after TOTP)), Android
-`:core` (74 unit + 10 instrumentation, API37 schema v6) + `:app` auth/account + 1:1 chat UI + contact QR add/my QR + safety-number QR + key-change warning + pending recovery cancel + recovery-code rotation + TOTP reset + backup passkey + passkey list/remove/rename + device rename + local chat/contact removal + clear local history + local block + support-email report link + Play Integrity nonce binding + attachments/FCM push client (36 unit,
+`:core` (75 unit + 10 instrumentation, API37 schema v6) + `:app` auth/account + 1:1 chat UI + contact QR add/my QR + safety-number QR + key-change warning + pending recovery cancel + recovery-code rotation + TOTP reset + backup passkey + passkey list/remove/rename + device rename + local chat/contact removal + clear local history + local block + support-email report link + Play Integrity nonce binding + attachments/FCM push client (38 unit,
 assembleDebug; passkey/HTTPS/backend не E2E) и iOS `TesseraCore` source (50
 тестов; TesseraSession bootstrap/reopen, LocalContacts/conversation summaries,
 AuthClient+recovery+push-token,

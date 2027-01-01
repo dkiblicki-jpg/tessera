@@ -27,12 +27,16 @@ class MainActivity : ComponentActivity() {
         val application = application as TesseraApplication
         val dependencies = try {
             application.dependenciesResult.getOrThrow()
-        } catch (error: AppConfigException) {
+        } catch (_: AppConfigException) {
             setContent {
                 TesseraTheme {
-                    SetupErrorScreen(
-                        title = getString(R.string.config_title),
-                        body = getString(R.string.config_body) + "\n\n" + error.message,
+                    ServerEnrollmentScreen(
+                        initial = application.serverConfigStore.load(),
+                        onConnect = { config ->
+                            application.serverConfigStore.save(config)
+                            application.reloadDependencies()
+                            recreate()
+                        },
                     )
                 }
             }

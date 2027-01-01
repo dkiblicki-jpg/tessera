@@ -29,6 +29,7 @@ export interface AuthAppDeps {
   readonly keys: KeyService;
   readonly config: IdentityConfig;
   readonly internalServiceToken?: string;
+  readonly androidAssetLinkFingerprints?: string[];
   readonly logger?: boolean;
 }
 
@@ -273,6 +274,22 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
 
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/.well-known/jwks.json', async () => deps.keys.jwks());
+  app.get('/.well-known/assetlinks.json', async (_request, reply) => {
+    const fingerprints = deps.androidAssetLinkFingerprints ?? [];
+    if (fingerprints.length === 0) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    return reply.type('application/json').send([
+      {
+        relation: ['delegate_permission/common.get_login_creds'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'com.tessera.app',
+          sha256_cert_fingerprints: fingerprints,
+        },
+      },
+    ]);
+  });
 
   app.post('/v1/registration/sms/start', async (request, reply) => {
     const body = PhoneSchema.safeParse(request.body);

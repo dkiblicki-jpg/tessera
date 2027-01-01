@@ -197,6 +197,10 @@ export class IdentityService {
   private readonly jwksPromise: Promise<ReturnType<typeof createLocalJWKSet>>;
   private readonly limiter: RateLimiter;
 
+  private expectedOrigins(): string[] {
+    return [this.deps.config.expectedOrigin, ...this.deps.config.additionalOrigins];
+  }
+
   constructor(private readonly deps: IdentityServiceDeps) {
     this.now = deps.now ?? (() => new Date());
     this.jwksPromise = deps.keys
@@ -688,7 +692,7 @@ export class IdentityService {
         verified = await verifyRegistrationResponse({
           response: input.response as RegistrationResponseJSON,
           expectedChallenge: challenge.challenge,
-          expectedOrigin: this.deps.config.expectedOrigin,
+          expectedOrigin: this.expectedOrigins(),
           expectedRPID: this.deps.config.rpId,
           requireUserPresence: true,
           requireUserVerification: true,
@@ -913,7 +917,7 @@ export class IdentityService {
         verified = await verifyRegistrationResponse({
           response: input.response as RegistrationResponseJSON,
           expectedChallenge: challenge.challenge,
-          expectedOrigin: this.deps.config.expectedOrigin,
+          expectedOrigin: this.expectedOrigins(),
           expectedRPID: this.deps.config.rpId,
           requireUserPresence: true,
           requireUserVerification: true,
@@ -1780,7 +1784,7 @@ export class IdentityService {
         verified = await verifyAuthenticationResponse({
           response: input.response,
           expectedChallenge: challenge.challenge,
-          expectedOrigin: this.deps.config.expectedOrigin,
+          expectedOrigin: this.expectedOrigins(),
           expectedRPID: this.deps.config.rpId,
           credential: {
             id: base64urlEncode(row.credential_id),
@@ -1965,7 +1969,7 @@ export class IdentityService {
         verified = await verifyAuthenticationResponse({
           response,
           expectedChallenge: challenge.challenge,
-          expectedOrigin: this.deps.config.expectedOrigin,
+          expectedOrigin: this.expectedOrigins(),
           expectedRPID: this.deps.config.rpId,
           credential: {
             id: base64urlEncode(row.credential_id),

@@ -20,6 +20,9 @@ import com.tessera.core.auth.TotpEnrollment
  * [TesseraAuthClient]; tests replace it only at this seam.
  */
 interface AuthGateway {
+    suspend fun redeemInvite(code: String): String =
+        error("invite registration is not supported by this auth gateway")
+
     suspend fun startSms(phone: String): SmsStart
     suspend fun verifySms(challengeId: String, code: String): SmsVerify
     suspend fun beginPasskeyRegistration(ticket: String): PasskeyOptions
@@ -66,6 +69,7 @@ interface AuthGateway {
 }
 
 class RealAuthGateway(private val client: TesseraAuthClient) : AuthGateway {
+    override suspend fun redeemInvite(code: String): String = client.redeemInvite(code)
     override suspend fun startSms(phone: String): SmsStart = client.startSms(phone)
     override suspend fun verifySms(challengeId: String, code: String): SmsVerify =
         client.verifySms(challengeId, code)

@@ -618,6 +618,40 @@ describe('auth HTTP API', () => {
     expect(accounts.rows.length).toBeGreaterThan(0);
   });
 
+  it('serves Android asset links for the configured signing certificate', async () => {
+    const fingerprint = 'AA:'.repeat(31) + 'AA';
+    const assetApp = buildAuthApp({
+      service: env.service,
+      authenticator: deviceAuthenticator,
+      keys: env.keys,
+      config: env.config,
+      internalServiceToken: internalToken,
+      androidAssetLinkFingerprints: [fingerprint],
+      logger: false,
+    });
+    await assetApp.ready();
+    try {
+      const response = await assetApp.inject({
+        method: 'GET',
+        url: '/.well-known/assetlinks.json',
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toContain('application/json');
+      expect(response.json()).toEqual([
+        {
+          relation: ['delegate_permission/common.get_login_creds'],
+          target: {
+            namespace: 'android_app',
+            package_name: 'com.tessera.app',
+            sha256_cert_fingerprints: [fingerprint],
+          },
+        },
+      ]);
+    } finally {
+      await assetApp.close();
+    }
+  });
+
   it('resets TOTP over HTTP before accepting the new secret', async () => {
     const account = await registerAccount(env, '+14155550132');
     const { token } = await httpStepUp(env, account, 'totp.reset');
