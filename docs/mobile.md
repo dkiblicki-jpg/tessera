@@ -269,9 +269,9 @@ authenticator; fallback SMS не должен обходить TOTP/passkey.
 
 ### iOS build/verify
 
-На Windows iOS-код не собирается; требуется macOS/Xcode 16, provisioning,
+На Windows iOS-код не собирается; требуется macOS/Xcode 26 (Swift 6.2), provisioning,
 signing, notarization? iOS app distribution via App Store/TestFlight, not
-notarization. CI job `ios-core-build` (macOS 15, Xcode 16.4, iOS Simulator)
+notarization. CI job `ios-core-build` (macOS 15, Xcode 26.0.1, iOS Simulator)
 добавлен, но ещё не наблюдался. В этом окружении iOS-модули —
 reference source; сборка/тесты должны быть выполнены и отчёты приложены.
 Не считать их проверенными.

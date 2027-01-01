@@ -13,7 +13,7 @@ for beta; they are v1.1, not beta blockers.
 
 | Blocker | What is missing | Who can provide it | Closure criterion |
 |---|---|---|---|
-| iOS build/tests | macOS + Xcode 16.x, an Apple Developer team, bundle id, associated domain, App Attest/APNs entitlements | Apple account owner + CI | `ios-core-build` and `ios-app-build` green; signed TestFlight internal build |
+| iOS build/tests | macOS + Xcode 26.x (Swift 6.2), an Apple Developer team, bundle id, associated domain, App Attest/APNs entitlements | Apple account owner + CI | `ios-core-build` and `ios-app-build` green; signed TestFlight internal build |
 | Android signing | `TESSERA_RELEASE_STORE_FILE/PASSWORD`, key alias/password; Play Console app + service account | Android release owner | signed AAB accepted by Play internal track |
 | Attestation/push/SMS | Google Cloud project + Play Integrity service account, Firebase project + APNs key, Twilio account | Platform/security owner | real token/push/SMS E2E against staging |
 | Cloud/KMS/infra | AWS account (or chosen cloud), Terraform registry access, staging domain/DNS, KMS key policies, edge WAF deploy access | Platform/SRE owner | `terraform plan` reviewed; staging deployed; `/internal/*` not public |

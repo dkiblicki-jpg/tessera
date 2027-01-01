@@ -6,7 +6,7 @@
 проверенная сборка. Ни один пункт ниже нельзя считать подтверждённым до
 успешного iOS build/test, app build и device-тестов.
 
-CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 16.4,
+CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 26.0.1,
 iPhone 16 Simulator, `xcodebuild test` для Swift package) и `ios-app-build`
 (XcodeGen → `TesseraApp.xcodeproj`, 7 app unit-тестов, unsigned simulator test).
 Оба добавлены, но ещё не наблюдались; см. [iOS CI evidence](../docs/evidence/2026-12-30-ios-ci.md).
@@ -34,10 +34,11 @@ UI вызывает публичный API `TesseraSession`, `TesseraClient`,
 v0.110.0). Версия Swift-пакета и XCFramework обязана совпадать, иначе линковка
 упадёт на `signal_ffi_version_*`.
 
-Официальный пакет libsignal сейчас требует `swift-tools-version: 6.0` и Xcode 16.
-Корневой `Package.swift` TesseraCore объявляет tools 5.9 и iOS 15, но для
-разрешения зависимостей нужен Swift 6/Xcode 16. На Xcode 15 пакет, вероятно, не
-соберётся.
+Официальный пакет libsignal сейчас требует `swift-tools-version: 6.0`, но его
+исходники v0.110.0 используют Swift 6.2 trailing-comma синтаксис в списках
+аргументов; Xcode 16.4/Swift 6.1 его ещё не компилирует, нужен Xcode 26+
+(Swift 6.2). Корневой `Package.swift` TesseraCore объявляет tools 5.9 и iOS 15,
+разрешение зависимостей выполняется выбранным toolchain.
 
 SQLCipher.swift README требует в consuming target включить
 `SQLITE_HAS_CODEC=1` (Swift preprocessor) / `-DSQLITE_HAS_CODEC` (C flags).
@@ -395,7 +396,7 @@ associated-domain entitlement и device-тесты — нет.
 
 ## Команды на macOS
 
-Требуется Xcode 16+ (Swift 6 toolchain) и iOS 15+ simulator/device.
+Требуется Xcode 26+ (Swift 6.2 toolchain) и iOS 15+ simulator/device.
 
 ```bash
 cd ios
@@ -434,7 +435,7 @@ xcodebuild -project TesseraApp.xcodeproj -scheme TesseraApp \
 
 ## Что НЕ проверено
 
-- Компиляция и линковка `TesseraCore` и тестов на Xcode 16.
+- Компиляция и линковка `TesseraCore` и тестов на Xcode 26.0.1 (Swift 6.2).
 - Совместимость именно libsignal `0.110.0` Swift API с `LibSignalFfi`
   XCFramework (checksum совпадает с release asset, но сборка не выполнялась).
 - SQLCipher Swift Package integration, `PRAGMA cipher_version`, WAL/secure_delete
