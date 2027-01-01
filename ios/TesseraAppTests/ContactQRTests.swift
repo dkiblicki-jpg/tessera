@@ -5,7 +5,7 @@ final class ContactQRTests: XCTestCase {
     func testPayloadRoundTrips() {
         let routingId = "AAAAAAAAAAAAAAAAAAAAAA"
         XCTAssertEqual(
-            ContactQR.parse(ContactQR.payload(routingId: routingId)),
+            ContactQR.parse(String(decoding: ContactQR.payload(routingId: routingId), as: UTF8.self)),
             routingId
         )
         XCTAssertEqual(

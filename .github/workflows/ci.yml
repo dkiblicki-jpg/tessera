@@ -199,6 +199,8 @@ jobs:
         with:
           xcode-version: '26.0.1'
       - run: xcodebuild -version
+      - name: Initialize simulator
+        run: xcrun simctl list > /dev/null
       - run: >-
           xcodebuild -scheme TesseraCore
           -destination 'platform=iOS Simulator,name=iPhone 16'
@@ -218,6 +220,8 @@ jobs:
           xcode-version: '26.0.1'
       - run: brew install xcodegen
       - run: xcodegen generate
+      - name: Initialize simulator
+        run: xcrun simctl list > /dev/null
       - run: >-
           xcodebuild -project TesseraApp.xcodeproj -scheme TesseraApp
           -destination 'platform=iOS Simulator,name=iPhone 16'
