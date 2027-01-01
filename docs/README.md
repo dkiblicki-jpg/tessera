@@ -24,6 +24,7 @@
 | [beta-test-plan.md](beta-test-plan.md) | План internal dogfood/closed beta и exit criteria |
 | [store-readiness.md](store-readiness.md) | Чеклист Google Play/App Store/TestFlight |
 | [access-and-beta-setup.md](access-and-beta-setup.md) | Пошаговая настройка внешних доступов/аккаунтов/legal для beta |
+| [next-steps-after-ci.md](next-steps-after-ci.md) | Что делать после зелёного CI: staging, signing, TestFlight/Play internal, dogfood |
 
 > Evidence-файлы в `evidence/` — point-in-time записи. Актуальный статус CI:
 > [2027-01-01-ci-green.md](evidence/2027-01-01-ci-green.md) (все jobs зелёные,
