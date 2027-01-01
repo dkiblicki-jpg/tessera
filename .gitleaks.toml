@@ -1,0 +1,7 @@
+title = "Tessera secret-scan policy"
+
+[allowlist]
+description = "Public RFC 6238 TOTP test vector (ASCII 12345678901234567890), not a credential"
+regexes = [
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
+]

@@ -68,6 +68,7 @@ jobs:
         run: |
           /tmp/gitleaks/gitleaks detect \
             --source . \
+            --config .gitleaks.toml \
             --redact \
             --verbose \
             --exit-code=2 \
@@ -199,7 +200,10 @@ jobs:
           xcode-version: '16.2'
       - run: xcodebuild -version
       - name: Install iOS 18.2 simulator runtime
-        run: xcodebuild -downloadPlatform iOS -buildVersion 18.2
+        run: |
+          sudo xcodebuild -runFirstLaunch
+          xcrun simctl list > /dev/null
+          sudo xcodebuild -downloadPlatform iOS -buildVersion 18.2
       - run: >-
           xcodebuild -scheme TesseraCore
           -destination 'platform=iOS Simulator,name=iPhone 16'
@@ -218,7 +222,10 @@ jobs:
         with:
           xcode-version: '16.2'
       - name: Install iOS 18.2 simulator runtime
-        run: xcodebuild -downloadPlatform iOS -buildVersion 18.2
+        run: |
+          sudo xcodebuild -runFirstLaunch
+          xcrun simctl list > /dev/null
+          sudo xcodebuild -downloadPlatform iOS -buildVersion 18.2
       - run: brew install xcodegen
       - run: xcodegen generate
       - run: >-
