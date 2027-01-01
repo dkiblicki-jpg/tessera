@@ -9,9 +9,10 @@ envelope delivery (`/_federation/v1/envelopes` + relay internal enqueue).
 API реализованы, как и Android core-методы для prekeys/send/identity.
 ChatTransport remote path реализован для текста/receipts и attachments
 (sender address в EnvelopeFrame, remote identity на receive); remote-contact
-storage/UI добавлены, remote receive проверен two-transport тестом. Live
-two-server test ещё не реализован. Federation signing key пока совпадает с
-auth JWT key; отдельный ключ нужен до production.
+storage/UI добавлены, remote receive проверен two-transport тестом.
+In-process two-server integration test (prekeys + envelope) проходит; live
+networked two-server test с TLS/доменами ещё не реализован. Federation
+signing key пока совпадает с auth JWT key; отдельный ключ нужен до production.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

@@ -434,6 +434,20 @@ class ChatTransportTest {
         assertEquals("remote hello", result.messages.single().body)
         assertEquals("alice@org-a.example", result.messages.single().peer.remoteAddress)
         assertEquals("alice@org-a.example", result.messages.single().peer.accountId)
+
+        alice.sendAttachment(
+            peer,
+            fileName = "remote.txt",
+            mimeType = "text/plain",
+            plaintext = "remote attachment".toByteArray(),
+        )
+        val attachmentResult = bob.receive()
+        assertEquals(1, attachmentResult.messages.size)
+        assertEquals("[Attachment] remote.txt", attachmentResult.messages.single().body)
+        assertEquals(
+            "alice@org-a.example",
+            attachmentResult.messages.single().peer.remoteAddress,
+        )
     }
 
     @Test
