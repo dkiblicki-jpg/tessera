@@ -83,7 +83,9 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 Статус 2027-01-01: добавлены runtime config store, экран ввода URL/org/двух
 SPKI pins и invite-регистрация в Android UI; сервер принимает
 `AUTH_ADDITIONAL_ORIGINS` и отдаёт `/.well-known/assetlinks.json` по
-`ANDROID_ASSETLINKS_SHA256`. Android Key Attestation ещё не подключён.
+`ANDROID_ASSETLINKS_SHA256`. Android Key Attestation подключён: Android-клиент
+создаёт свежий Keystore-ключ с attestation challenge, сервер проверяет chain
+до pinned Google roots, package/signing certificate, challenge и revocation.
 
 Нужно добавить экран/поток «Подключиться к организации»:
 
@@ -180,8 +182,8 @@ Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
   federation API и server-to-server envelope delivery подключены; Android
   ChatTransport remote text/receipt path и remote-contact storage/UI
   подключены, remote attachments поддержаны, remote receive/receipts и
-  safety-number проверены two-transport тестом; Android Key Attestation и live
-  two-server test ещё не подключены;
+  safety-number проверены two-transport тестом; Android Key Attestation
+  подключён; live two-server test ещё не подключён;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;
@@ -231,7 +233,8 @@ Self-hosted меняет trust boundary:
 - нужно явно определить: кто владеет ключами, кто может обновлять сервер,
   кто имеет доступ к backup, как происходит incident response;
 - Play Integrity/App Attest нельзя считать доступными; Android Key Attestation
-  и enrollment/invite становятся частью anti-abuse;
+  и enrollment/invite становятся частью anti-abuse (Key Attestation реализован,
+  real-device проверка ещё нужна);
 - per-org TLS pin/CA policy и update signing — критичны;
 - AGPL/libsignal: распространение серверного/клиентского ПО заказчикам —
   юридический вопрос (DEV-009), не технический.
@@ -301,15 +304,12 @@ Self-hosted меняет trust boundary:
 Это минимальный реалистичный путь. Он не делает продукт production-ready, но
 позволяет начать реальный on-prem pilot.
 
-## 9. Следующие шаги
+## 9. Остающиеся шаги
 
-1. Заморозить глобальный GCP-план и обновить `architecture.md`/`threat-model.md`
-   под per-org trust boundary и федерацию.
-2. Спроектировать on-prem install/upgrade/backup, local KMS, admin UI и
-   bootstrap.
-3. Убрать AWS/Twilio/Play/App Attest из обязательного runtime; добавить
-   local KMS, invite-only, optional SMS/push.
-4. Переделать Android config на runtime enrollment + per-org pins; добавить
-   Key Attestation и passkey native origin.
-5. Реализовать federation v1 (allowlist) и протестировать на двух серверах.
+1. Проверить реальный Docker/Linux/TLS стенд и live two-server federation.
+2. Android Key Attestation на физическом устройстве и ротация pinned Google
+   roots/revocation.
+3. Admin backup/restore, key rotation, health/update и password recovery UI.
+4. Android signed APK/MDM/Play/TestFlight внешние доступы; iOS distribution.
+5. Crypto/pentest review, privacy/legal/AGPL sign-off, load/DR/beta operations.
 6. Собрать single-node pilot и проверить на тестовых организациях.

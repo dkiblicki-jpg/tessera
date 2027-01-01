@@ -1,9 +1,9 @@
 # Self-hosted pilot deployment (Docker Compose)
 
 This is the **single-node pilot** profile: reverse proxy/TLS, auth, relay,
-accounts/relay PostgreSQL, local KMS, invite-only onboarding, and the minimal
-admin UI. It has no push, no SMS, no device attestation, no federation, and no
-HSM. Do not present it as production-ready.
+accounts/relay PostgreSQL, local KMS, invite-only onboarding, Android Key
+Attestation, federation v1 allowlist, and the minimal admin UI. It has no push,
+no SMS, and no HSM. Do not present it as production-ready.
 
 ## Prerequisites
 
@@ -42,8 +42,15 @@ keytool -list -v -keystore upload.jks -alias upload
 ```
 
 Put the SHA-256 fingerprint(s) in `ANDROID_ASSETLINKS_SHA256`; the auth server
-derives the `android:apk-key-hash:` origins and serves
-`/.well-known/assetlinks.json`.
+derives the `android:apk-key-hash:` origins, serves
+`/.well-known/assetlinks.json`, and uses the same fingerprint(s) to validate
+the Android Key Attestation signing certificate. The repository pins the Google
+attestation roots in
+`server/certs/android-key-attestation-roots/google-attestation-roots.json`;
+`ANDROID_KEY_ATTESTATION_ROOTS_FILE` defaults to that image path. The auth
+server contacts Google's attestation revocation service at registration/login;
+an unavailable revocation service fails closed. Hardware-backed attestation is
+not available on emulators.
 
 ## 1. Prepare keys
 
@@ -55,11 +62,12 @@ pnpm install --frozen-lockfile
 pnpm onprem:init
 ```
 
-This creates `server/data/local-kms/master.key` and `jwt-signing.pem` with
-restrictive permissions. Back both files up offline before starting. Losing
-them loses access to the organization data and session issuer. The container
-runs as uid 1000 (`node`); make sure the mounted files are readable by that
-uid (for example `chown -R 1000:1000 server/data/local-kms` on Linux).
+This creates `server/data/local-kms/master.key`, `jwt-signing.pem`, and
+`federation-signing.pem` with restrictive permissions. Back all three files up
+offline before starting. Losing them loses access to the organization data,
+session issuer, or federation identity. The container runs as uid 1000
+(`node`); make sure the mounted files are readable by that uid (for example
+`chown -R 1000:1000 server/data/local-kms` on Linux).
 
 ## 2. Configure
 
@@ -152,9 +160,12 @@ flow. Do not put invite codes in logs, chat, or tickets.
 
 - No push (WebSocket/pull only while the client is active);
 - no SMS and no phone recovery for invite-created accounts;
-- no device attestation in this entrypoint (Key Attestation is pending);
-- no federation (cross-org messaging) yet;
+- Android Key Attestation requires a real device and network access to Google's
+  attestation revocation service; emulators will not produce hardware-backed
+  attestation;
+- federation is allowlist-only; live two-server TLS validation is still pending;
 - no HSM/customer KMS; local key files only;
-- no add/remove/restore UI for federation, backup, or key rotation;
+- federation allowlist add/remove UI exists, but there is no backup/restore or
+  key-rotation UI;
 - no tested Docker run in the current Windows development environment — this
   compose file is a deployment deliverable that still needs a Linux host run.

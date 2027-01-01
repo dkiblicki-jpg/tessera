@@ -1,4 +1,6 @@
+import { resolve } from 'node:path';
 import { createLocalJWKSet } from 'jose';
+import { CachedRevocationList } from '@attestkit/verifier';
 import { buildAuthApp } from './identity/http.js';
 import { IdentityService } from './identity/service.js';
 import { SqlDpopReplayStore, DeviceAuthenticator } from './auth.js';
@@ -12,6 +14,10 @@ import { AdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/http.js';
 import { FederationService } from './federation/service.js';
 import { registerFederationRoutes } from './federation/http.js';
+import {
+  AndroidKeyAttestationVerifier,
+  loadAndroidKeyAttestationRoots,
+} from './identity/android-key-attestation.js';
 
 interface RuntimeConfig {
   readonly databaseUrl: string;
@@ -30,6 +36,7 @@ interface RuntimeConfig {
   readonly expectedOrigin: string;
   readonly additionalOrigins: string[];
   readonly androidAssetLinkFingerprints: string[];
+  readonly androidKeyAttestationRootsFile: string;
   readonly publicOrigin: string;
   readonly issuer: string;
   readonly audience: string;
@@ -105,6 +112,9 @@ function additionalOrigins(): string[] {
 
 function loadConfig(): RuntimeConfig {
   const fingerprints = androidAssetLinkFingerprints();
+  if (fingerprints.length === 0) {
+    throw new Error('ANDROID_ASSETLINKS_SHA256 is required for Android Key Attestation');
+  }
   const relayDrainUrl = required('RELAY_INTERNAL_DRAIN_URL');
   const jwtPrivateKeyPath = required('LOCAL_KMS_JWT_PRIVATE_KEY_FILE');
   const signingKeyId = required('LOCAL_KMS_SIGNING_KEY_ID');
@@ -137,6 +147,10 @@ function loadConfig(): RuntimeConfig {
       ...androidOrigins(fingerprints),
     ],
     androidAssetLinkFingerprints: fingerprints,
+    androidKeyAttestationRootsFile: resolve(
+      process.env.ANDROID_KEY_ATTESTATION_ROOTS_FILE ??
+        'certs/android-key-attestation-roots/google-attestation-roots.json',
+    ),
     publicOrigin: httpsUrl('AUTH_PUBLIC_ORIGIN', required('AUTH_PUBLIC_ORIGIN')),
     issuer: required('AUTH_ISSUER'),
     audience: required('AUTH_AUDIENCE'),
@@ -189,8 +203,17 @@ async function main(): Promise<void> {
     identityConfig.audience,
   );
 
-  // On-prem pilot: no SMS provider and no Play Integrity/App Attest. Invite
-  // onboarding does not use SMS; device attestation is a follow-up gate.
+  // On-prem pilot: no SMS provider and no Play Integrity/App Attest. Android
+  // registration/login requires a hardware-backed Android Key Attestation
+  // certificate chain verified against pinned Google roots.
+  const attestation = new AndroidKeyAttestationVerifier({
+    trustedRoots: loadAndroidKeyAttestationRoots(
+      config.androidKeyAttestationRootsFile,
+    ),
+    packageName: 'com.tessera.app',
+    signingCertDigests: config.androidAssetLinkFingerprints,
+    revocationList: new CachedRevocationList(),
+  });
   const service = new IdentityService({
     sql,
     keys,
@@ -198,6 +221,7 @@ async function main(): Promise<void> {
     replayStore,
     config: identityConfig,
     relayRevoker,
+    attestation,
   });
   const authenticator = new DeviceAuthenticator({
     jwks: createLocalJWKSet(await keys.jwks()),
@@ -237,7 +261,7 @@ async function main(): Promise<void> {
   registerAdminRoutes(app, { service: admin });
   app.log.warn(
     { event: 'onprem_pilot_mode' },
-    'SMS and device attestation are disabled; invite-only onboarding is enabled',
+    'SMS is disabled; Android Key Attestation and invite-only onboarding are enabled',
   );
 
   const cleanup = async (): Promise<void> => {

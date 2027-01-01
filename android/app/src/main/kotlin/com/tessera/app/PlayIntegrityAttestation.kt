@@ -7,10 +7,9 @@ import com.tessera.core.auth.AttestationProvider
 import kotlinx.coroutines.tasks.await
 
 /**
- * Requests a Google Play Integrity standard token for the app/device. A zero
- * project number is allowed only in local/dev builds; a server that enables
- * attestation will reject such a request, and production builds must set
- * PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER.
+ * Requests a Google Play Integrity standard token for the hosted deployment.
+ * On-prem configurations (zero project number) use AndroidKeyAttestationProvider
+ * instead; a hosted server rejects a missing/zero Play Integrity token.
  */
 class PlayIntegrityAttestation(
     context: Context,

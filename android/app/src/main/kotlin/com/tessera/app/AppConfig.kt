@@ -2,7 +2,6 @@ package com.tessera.app
 
 import android.content.Context
 import com.tessera.core.auth.AndroidKeystoreDpopKey
-import com.tessera.core.auth.AttestationProvider
 import com.tessera.core.auth.AuthTokenStore
 import com.tessera.core.auth.DpopProofFactory
 import com.tessera.core.auth.EncryptedAuthTokenStore
@@ -118,7 +117,7 @@ class AppDependencies private constructor(
                         config.playIntegrityCloudProjectNumber,
                     )
                 } else {
-                    AttestationProvider { _ -> null }
+                    AndroidKeyAttestationProvider()
                 },
             )
             val devices = AndroidDeviceProvisioner(appContext)
