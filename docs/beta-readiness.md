@@ -13,8 +13,8 @@ for beta; they are v1.1, not beta blockers.
 
 | Blocker | What is missing | Who can provide it | Closure criterion |
 |---|---|---|---|
-| iOS signed build/TestFlight | Apple Developer team, bundle id, associated domain, App Attest/APNs entitlements, distribution signing | Apple account owner | `ios-core-build` and `ios-app-build` green (observed 2027-01-01); signed TestFlight internal build |
-| Android signing | `TESSERA_RELEASE_STORE_FILE/PASSWORD`, key alias/password; Play Console app + service account | Android release owner | signed AAB accepted by Play internal track |
+| iOS signed build/TestFlight | Apple Developer Program + team, bundle id, associated domain, App Attest/APNs entitlements, distribution signing; currently unavailable from РФ | Apple account owner + foreign entity/partner | CI green (2027-01-01); signed TestFlight internal build, or authorized foreign partner/entity |
+| Android signing / Play | Play Console app, Play App Signing, service account; currently unavailable from РФ | Android release owner + foreign entity/partner | signed AAB accepted by Play internal track; or documented Android-only sideload pilot after attestation redesign |
 | Attestation/push/SMS | Google Cloud project + Play Integrity service account, Firebase project + APNs key, Twilio account | Platform/security owner | real token/push/SMS E2E against staging |
 | Cloud/KMS/infra | AWS account (or chosen cloud), Terraform registry access, staging domain/DNS, KMS key policies, edge WAF deploy access | Platform/SRE owner | `terraform plan` reviewed; staging deployed; `/internal/*` not public |
 | CI/remote | Git remote set; CI observed green 2027-01-01; branch protection, protected environments and release secrets still missing | Repo owner | workflow runs on push; branch protection; release secrets in protected environments |
@@ -52,8 +52,11 @@ for beta; they are v1.1, not beta blockers.
 
 ## 3. What cannot be closed from this environment
 
-- Apple compile/test/TestFlight and App Attest/APNs live credentials.
-- Play Console/signing, Play Integrity live token, Firebase delivery.
+- Apple compile/test/TestFlight and App Attest/APNs live credentials; Apple
+  Developer Program is unavailable from РФ (foreign entity/partner required).
+- Play Console/signing, Play Integrity live token, Firebase delivery; Play
+  Console is unavailable from РФ (foreign entity/partner or Android-only
+  sideload after attestation redesign).
 - Twilio/SMS and cloud/KMS accounts.
 - Terraform registry/cloud apply and edge WAF deployment.
 - External audits, privacy/legal sign-off, AGPL decision, beta testers and

@@ -1,5 +1,11 @@
 # Следующий этап после зелёного CI
 
+> **Ограничение (2027-01-01):** получить Apple Developer Program и Google Play
+> Console из РФ невозможно. Разделы про signed TestFlight/Play internal в этом
+> файле требуют легального иностранного юрлица/партнёра. Android-only
+> sideload-пилот возможен только после пересмотра Play Integrity/attestation.
+> См. [distribution-constraints-rf.md](distribution-constraints-rf.md).
+
 **Текущее состояние (2027-01-01):** remote настроен, CI зелёный: server 75/77,
 iOS 50+7, Android unit + API35 instrumentation 10+1, secret-scan, SBOM,
 OpenAPI, Terraform validate. Это доказывает, что код компилируется и
