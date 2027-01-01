@@ -15,7 +15,7 @@ public final class DPoPKey {
     public init(secureEnclaveKey: SecureEnclave.P256.Signing.PrivateKey) {
         self.secureKey = secureEnclaveKey
         self.softwareKey = nil
-        self.publicKeyX963 = secureEnclaveKey.publicKey.rawRepresentation
+        self.publicKeyX963 = secureEnclaveKey.publicKey.x963Representation
     }
 
     /// Used when Secure Enclave is unavailable and by tests with ephemeral,
@@ -24,7 +24,7 @@ public final class DPoPKey {
     public init(softwareKey: P256.Signing.PrivateKey) {
         self.secureKey = nil
         self.softwareKey = softwareKey
-        self.publicKeyX963 = softwareKey.publicKey.rawRepresentation
+        self.publicKeyX963 = softwareKey.publicKey.x963Representation
     }
 
     /// Public JWK used by device registration. Public coordinates only.

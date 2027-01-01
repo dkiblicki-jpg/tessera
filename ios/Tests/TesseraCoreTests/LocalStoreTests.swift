@@ -224,7 +224,7 @@ final class LocalStoreTests: XCTestCase {
 
     func testDeleteConversationRemovesOnlyThatConversation() throws {
         let history = try LocalHistory(database: database)
-        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let now = Date()
         let fileId = Data(repeating: 4, count: 16)
         try history.insert(
             LocalMessage(

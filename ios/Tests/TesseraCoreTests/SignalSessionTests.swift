@@ -47,6 +47,12 @@ final class SignalSessionTests: XCTestCase {
         try alice.processPreKeyBundle(bundle, from: bobAddress)
         _ = try alice.encrypt(Data("establish".utf8), for: bobAddress)
 
+        let priorAlice = IdentityKeyPair.generate().identityKey
+        _ = try bobStore.saveIdentity(
+            priorAlice,
+            for: aliceAddress,
+            context: TesseraStoreContext()
+        )
         let replacement = IdentityKeyPair.generate().identityKey
         let change = try bobStore.saveIdentity(
             replacement,
