@@ -6,7 +6,7 @@
 проверенная сборка. Ни один пункт ниже нельзя считать подтверждённым до
 успешного iOS build/test, app build и device-тестов.
 
-CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 16.2,
+CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 16.4,
 iPhone 16 Simulator, `xcodebuild test` для Swift package) и `ios-app-build`
 (XcodeGen → `TesseraApp.xcodeproj`, 7 app unit-тестов, unsigned simulator test).
 Оба добавлены, но ещё не наблюдались; см. [iOS CI evidence](../docs/evidence/2026-12-30-ios-ci.md).
