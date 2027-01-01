@@ -31,12 +31,12 @@ public struct RetentionPolicy: Sendable, Equatable {
     }
 }
 
-public enum MessageDirection: String, Codable, Sendable {
+public enum MessageDirection: String, Codable, Sendable, Equatable {
     case incoming
     case outgoing
 }
 
-public struct LocalMessage: Codable, Sendable {
+public struct LocalMessage: Codable, Sendable, Equatable {
     public let id: String
     public let conversationID: String
     public let direction: MessageDirection
