@@ -32,7 +32,8 @@ Validation:
 
 Still open:
 
-- Remote attachments unsupported.
+- Remote attachments were unsupported at this slice; a later slice added them
+  (see `2027-01-01-android-remote-attachments.md`).
 - Remote receive/identity path not covered by a two-transport test.
 - No remote safety-number UX; same safety-number UI is used once a session is
   established.

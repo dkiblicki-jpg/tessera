@@ -2,8 +2,8 @@
 
 > **Статус (2026-12-30).** Android `:core` реализован как отдельный Gradle
 > module: libsignal 0.86.5, SQLCipher 4.17, Android Keystore (StrongBox при
-> наличии), DPoP, relay client, 7-day retention, safety numbers/QR; 82 unit
-> tests и 10 core instrumentation-тестов на API 37 emulator (schema v7, deleteConversation/localBlocks/purgeAll) наблюдались, плюс 1
+> наличии), DPoP, relay client, 7-day retention, safety numbers/QR; 83 unit
+> tests и 10 core instrumentation-тестов на API 37 emulator (schema v8, deleteConversation/localBlocks/purgeAll) наблюдались, плюс 1
 > Compose UI test (API37 observed) (SQLCipher
 > at-rest; Keystore fail-closed, StrongBox физически не проверен). Auth API
 > client (`TesseraAuthClient`, passkey JSON exchange, TOTP/Argon2 utilities)
@@ -15,7 +15,7 @@
 > directory. Android `:app`
 > содержит auth/account UI и 1:1 chat UI
 > (registration, login, pending/approve, devices, recovery, step-up; contact
-> book по routing id/QR scan + свой contact QR, chat list/thread, local contact rename, clear local history, local block, device rename, WS wake, schema v7, SMS lost-TOTP and
+> book по routing id/QR scan + свой contact QR, chat list/thread, local contact rename, clear local history, local block, device rename, WS wake, schema v8, SMS lost-TOTP and
 > lost-passkey fallback; 36 JVM тестов (ChatViewModel через fake ChatBackend;
 > attachment send/retry/decrypt core);
 > AuthViewModel push sync/logout);

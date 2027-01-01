@@ -193,6 +193,7 @@ class TesseraDatabase private constructor(
                     file_key BLOB NOT NULL,
                     sha256 BLOB NOT NULL,
                     expires_at INTEGER NOT NULL,
+                    target_remote_address TEXT,
                     PRIMARY KEY (message_id, device_uuid),
                     FOREIGN KEY(message_id) REFERENCES local_messages(id) ON DELETE CASCADE
                 )
@@ -285,7 +286,12 @@ class TesseraDatabase private constructor(
             if (oldVersion < 7 && newVersion >= 7) {
                 db.execSQL("ALTER TABLE local_contacts ADD COLUMN remote_address TEXT")
             }
-            if (oldVersion > 7) {
+            if (oldVersion < 8 && newVersion >= 8) {
+                db.execSQL(
+                    "ALTER TABLE local_attachment_copies ADD COLUMN target_remote_address TEXT",
+                )
+            }
+            if (oldVersion > 8) {
                 throw IllegalStateException(
                     "Unsupported Tessera DB schema upgrade $oldVersion -> $newVersion",
                 )
@@ -333,7 +339,7 @@ class TesseraDatabase private constructor(
             System.loadLibrary("sqlcipher")
         }
 
-        const val SCHEMA_VERSION: Int = 7
+        const val SCHEMA_VERSION: Int = 8
         const val DEFAULT_NAME: String = "tessera.db"
 
         /** Production entry point: requires the hardware-wrapped Keystore DEK. */

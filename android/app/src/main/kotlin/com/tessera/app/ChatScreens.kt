@@ -363,17 +363,10 @@ fun ChatThreadScreen(chatViewModel: ChatViewModel, state: ChatUiState) {
             MessageBubble(message, state.attachments[message.id], chatViewModel)
         }
         Spacer(modifier = Modifier.height(4.dp))
-        if (contact.remoteAddress == null) {
-            TextButton(
-                onClick = { picker.launch(arrayOf("*/*")) },
-                enabled = !state.busy && !state.blocked,
-            ) { Text("Attach file (max 4 MB)") }
-        } else {
-            Text(
-                "Remote attachments are not supported yet.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+        TextButton(
+            onClick = { picker.launch(arrayOf("*/*")) },
+            enabled = !state.busy && !state.blocked,
+        ) { Text("Attach file (max 4 MB)") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = draft,

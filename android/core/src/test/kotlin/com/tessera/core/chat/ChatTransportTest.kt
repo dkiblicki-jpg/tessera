@@ -269,6 +269,56 @@ class ChatTransportTest {
     }
 
     @Test
+    fun remoteAttachmentIsSentThroughFederation() = runBlocking {
+        val bobBundle = serverBundle(sessions(bobAccount, 2))
+        var sends = 0
+        var capturedPayload: ByteArray? = null
+        val remote = object : RemoteFederationTransport {
+            override suspend fun resolveRemotePreKeys(address: String): RemotePreKeySet =
+                error("not used")
+
+            override suspend fun sendRemoteEnvelope(
+                address: String,
+                envelopeId: String,
+                recipientRoutingId: String,
+                ciphertext: ByteArray,
+                ttlSeconds: Long,
+            ): RemoteEnvelopeAck {
+                sends += 1
+                capturedPayload = ciphertext
+                return RemoteEnvelopeAck(envelopeId, "created", "expires")
+            }
+
+            override suspend fun getRemoteDeviceIdentity(
+                address: String,
+                deviceUuid: String,
+            ): DeviceIdentityView = error("not used")
+        }
+        val fixture = fixture(
+            remote = remote,
+            localAddress = "alice@org-a.example",
+            aliceNewId = { UUID.randomUUID().toString() },
+        )
+        val peer = ChatPeer(
+            accountId = "bob@org-b.example",
+            deviceUuid = bobDevice,
+            signalDeviceId = 2,
+            routingId = bobRouting,
+            preKeyBundle = bobBundle,
+            remoteAddress = "bob@org-b.example",
+        )
+        fixture.alice.sendAttachment(
+            peer,
+            fileName = "note.txt",
+            mimeType = "text/plain",
+            plaintext = "remote attachment".toByteArray(),
+        )
+        assertEquals(1, sends)
+        val frame = EnvelopeCodec.decode(requireNotNull(capturedPayload))
+        assertEquals("alice@org-a.example", frame.senderAddress)
+    }
+
+    @Test
     fun blockedSenderIsAckedAndDroppedBeforeDecryption() = runBlocking {
         val fixture = fixture(bobBlocked = { it == aliceAccount })
         val bobPeer = ChatPeer(bobAccount, bobDevice, 2, bobRouting)

@@ -173,9 +173,6 @@ class ChatTransport(
         plaintext: ByteArray,
     ): String {
         require(plaintext.isNotEmpty()) { "attachment is empty" }
-        require(peer.remoteAddress == null) {
-            "remote attachments are not supported yet"
-        }
         require(plaintext.size <= AttachmentCodec.MAX_TRANSPORT_BYTES) {
             "attachment exceeds transport limit"
         }
@@ -286,6 +283,7 @@ class ChatTransport(
                     fileKey = copyManifest.key,
                     sha256 = copyManifest.sha256,
                     expiresAt = expiresAt,
+                    remoteAddress = target.remoteAddress,
                 ),
             )
         }
@@ -331,6 +329,7 @@ class ChatTransport(
                 deviceUuid = copy.deviceUuid,
                 signalDeviceId = copy.signalDeviceId,
                 routingId = copy.routingId,
+                remoteAddress = copy.remoteAddress,
             )
             ensureSession(target)
             val frames = chunks.map { chunk ->

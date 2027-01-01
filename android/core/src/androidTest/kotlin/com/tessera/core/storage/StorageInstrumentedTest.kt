@@ -305,7 +305,7 @@ class StorageInstrumentedTest {
         val summaries = history.listConversations(now + 2)
         assertEquals(1, summaries.size)
         assertEquals("second", summaries.single().lastBody)
-        assertEquals(TesseraDatabase.SCHEMA_VERSION, 7)
+        assertEquals(TesseraDatabase.SCHEMA_VERSION, 8)
     }
 
     private fun createMessageWithAttachment(

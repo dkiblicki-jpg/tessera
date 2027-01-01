@@ -42,6 +42,7 @@ data class LocalAttachmentCopy(
     val fileKey: ByteArray,
     val sha256: ByteArray,
     val expiresAt: Long,
+    val remoteAddress: String? = null,
 )
 
 /**
@@ -140,6 +141,9 @@ class LocalHistory(
             if (copy.mimeType != null) put("mime_type", copy.mimeType)
             put("file_key", copy.fileKey)
             put("sha256", copy.sha256)
+            if (copy.remoteAddress != null) {
+                put("target_remote_address", copy.remoteAddress)
+            }
         }
         database.insertWithOnConflict(
             "local_attachment_copies",
@@ -155,7 +159,8 @@ class LocalHistory(
             """
             SELECT message_id, target_account_id, device_uuid, routing_id,
                    signal_device_id, sync, file_id, chunk_count, plaintext_size,
-                   file_name, mime_type, file_key, sha256, expires_at
+                   file_name, mime_type, file_key, sha256, expires_at,
+                   target_remote_address
               FROM local_attachment_copies
              WHERE message_id = ?
              ORDER BY sync ASC, device_uuid ASC
@@ -178,6 +183,7 @@ class LocalHistory(
                     fileKey = cursor.getBlob(11),
                     sha256 = cursor.getBlob(12),
                     expiresAt = cursor.getLong(13),
+                    remoteAddress = if (cursor.isNull(14)) null else cursor.getString(14),
                 )
             }
         }

@@ -179,8 +179,8 @@ Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
   discovery, signed address resolve, remote prekey lookup, device-facing
   federation API и server-to-server envelope delivery подключены; Android
   ChatTransport remote text/receipt path и remote-contact storage/UI
-  подключены; Android Key Attestation, remote attachments и receipts
-  forwarding ещё не подключены;
+  подключены, remote attachments поддержаны; Android Key Attestation,
+  two-transport remote receive test и receipts forwarding ещё не подключены;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;

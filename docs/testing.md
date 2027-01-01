@@ -17,7 +17,7 @@ and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.
 device rename/passkey HTTP routes are covered by
 [HTTP route evidence](evidence/2026-12-31-http-device-passkey-routes.md). Local
 KMS field/HMAC/JWT adapters are covered by `test/local-kms.test.ts`; invite-only onboarding is covered by `test/invite-onboarding.test.ts` and the HTTP invite route test.
-Android `:core` unit tests: 82 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
+Android `:core` unit tests: 83 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
 AuthApi/device registration, prekey/resolve/upload/device identity, SMS
 lost-TOTP fallback client, TOTP/Argon2,
 relay + 401 token refresh, retention, libsignal session store/server-bundle
@@ -55,7 +55,7 @@ Passkey/Credential Manager, HTTPS pins/backend flow в app не E2E.
 Android instrumentation на API 37 emulator: **10 core tests + 1 app Compose UI
 test, 0 failures** (включая
 `deleteConversationRemovesOnlyThatConversationAndItsDependents`,
-`localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v7/local_blocks
+`localBlocksPersistAndAreClearedWithContact`, `purgeAll`, schema v8/local_blocks
 migration; app `ChatUiInstrumentedTest` с fake `ChatBackend` теперь выполняется
 на API 37 после фикса Espresso 3.7.0 и снятия `@SdkSuppress`).
 CI job `android-instrumentation` с API 35 запускает `:core` + `:app` и
@@ -122,8 +122,8 @@ SwiftUI app + app unit tests, unsigned simulator) **observed green 2027-01-01**:
 | `server/test/twilio-sms.test.ts` | Twilio form/auth, отсутствие разбора/логирования тела |
 | `server/test/webauthn-smoke.test.ts` | реальные CBOR/DER WebAuthn ответы проходят SimpleWebAuthn |
 
-Android: `android/core/src/test` + `android/app/src/test` (18 файлов, 120
-тестов). Не подтверждено: Android chat UI runtime/E2E, real server WS wake,
+Android: `android/core/src/test` + `android/app/src/test` (18 файлов, 121
+тест). Не подтверждено: Android chat UI runtime/E2E, real server WS wake,
 app passkey/HTTP E2E, iOS UI/device tests (simulator CI green), packet capture, pinning на реальном устройстве, background
 purge, physical device/StrongBox, MASVS/MASTG, pentest, privacy review,
 edge WAF deployment (IaC-модуль есть), load/failover multi-instance relay (two-instance wake проверен),
