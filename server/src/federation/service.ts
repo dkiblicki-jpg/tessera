@@ -41,6 +41,7 @@ const FEDERATION_VERSION = 'tessera-federation/1';
 const FEDERATION_AUDIENCE = 'tessera-federation';
 const MAX_METADATA_BYTES = 1_000_000;
 const RESOLVE_PATH = '/_federation/v1/resolve';
+const PREKEYS_PATH = '/_federation/v1/prekeys';
 const LOCALPART_PATTERN = /^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u;
 
 const FederationClaimsSchema = z.object({
@@ -188,6 +189,87 @@ export class FederationService {
       throw new Error('federation_resolve_invalid');
     }
     return raw as ResolvedAddress;
+  }
+
+  async resolvePeerPreKeys(
+    peerDomainInput: string,
+    localpartInput: string,
+  ): Promise<{
+    address: string;
+    domain: string;
+    localpart: string;
+    account_id: string;
+    devices: Array<{
+      device_uuid: string;
+      routing_id: string;
+      bundle: Record<string, unknown>;
+    }>;
+  }> {
+    const peerDomain = normalizeDomain(peerDomainInput);
+    const localpart = normalizeLocalpart(localpartInput);
+    const peer = await this.getAllowedPeer(peerDomain);
+    const body = { localpart };
+    const token = await this.signRequest(peerDomain, 'POST', PREKEYS_PATH, body);
+    const fetchImpl = this.deps.fetchImpl ?? fetch;
+    let response: Response;
+    try {
+      response = await fetchImpl(`${peer.endpoint.replace(/\/$/u, '')}/prekeys`, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          authorization: `Federation ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(5_000),
+      });
+    } catch {
+      throw new Error('federation_prekeys_failed');
+    }
+    if (!response.ok) throw new Error('federation_prekeys_failed');
+    const raw = (await response.json()) as {
+      address?: unknown;
+      domain?: unknown;
+      localpart?: unknown;
+      account_id?: unknown;
+      devices?: unknown;
+    };
+    if (
+      raw.domain !== peerDomain ||
+      raw.localpart !== localpart ||
+      typeof raw.address !== 'string' ||
+      typeof raw.account_id !== 'string' ||
+      !Array.isArray(raw.devices) ||
+      raw.devices.length === 0 ||
+      raw.devices.some((device) => {
+        if (typeof device !== 'object' || device === null) return true;
+        const candidate = device as {
+          device_uuid?: unknown;
+          routing_id?: unknown;
+          bundle?: unknown;
+        };
+        return (
+          typeof candidate.device_uuid !== 'string' ||
+          typeof candidate.routing_id !== 'string' ||
+          typeof candidate.bundle !== 'object' ||
+          candidate.bundle === null
+        );
+      })
+    ) {
+      throw new Error('federation_prekeys_invalid');
+    }
+    return raw as {
+      address: string;
+      domain: string;
+      localpart: string;
+      account_id: string;
+      devices: Array<{
+        device_uuid: string;
+        routing_id: string;
+        bundle: Record<string, unknown>;
+      }>;
+    };
   }
 
   /**

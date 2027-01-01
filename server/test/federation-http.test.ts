@@ -6,7 +6,7 @@ import { registerFederationRoutes } from '../src/federation/http.js';
 import { FederationService, federationMetadata } from '../src/federation/service.js';
 import { buildAuthApp } from '../src/identity/http.js';
 import { sha256 } from '../src/identity/util.js';
-import { createIdentityEnv } from './identity-support.js';
+import { createIdentityEnv, registerAccount } from './identity-support.js';
 
 describe('federation resolve HTTP API', () => {
   let env: Awaited<ReturnType<typeof createIdentityEnv>>;
@@ -14,6 +14,10 @@ describe('federation resolve HTTP API', () => {
 
   beforeAll(async () => {
     env = await createIdentityEnv();
+    const bob = await registerAccount(env, '+14155550199');
+    await env.sql.query(`UPDATE accounts SET localpart = 'bob' WHERE id = $1`, [
+      bob.accountId,
+    ]);
     const invite = await env.service.createInvite('alice', env.clock.now);
     await env.service.redeemInvite(invite.code, env.clock.now);
 
@@ -53,8 +57,7 @@ describe('federation resolve HTTP API', () => {
     await env.close();
   });
 
-  async function signedRequest(localpart: string) {
-    const body = { localpart };
+  async function signedPost(path: string, body: Record<string, unknown>) {
     const iat = Math.floor(env.clock.now.getTime() / 1000);
     const jti = randomUUID();
     const token = await env.keys.signJwt({
@@ -67,16 +70,20 @@ describe('federation resolve HTTP API', () => {
         exp: iat + 60,
         jti,
         method: 'POST',
-        path: '/_federation/v1/resolve',
+        path,
         body_sha256: sha256(Buffer.from(JSON.stringify(body), 'utf8')).toString('base64url'),
       },
     });
     return app.inject({
       method: 'POST',
-      url: '/_federation/v1/resolve',
+      url: path,
       headers: { authorization: `Federation ${token}` },
       payload: body,
     });
+  }
+
+  function signedRequest(localpart: string) {
+    return signedPost('/_federation/v1/resolve', { localpart });
   }
 
   it('resolves an allowlisted peer address', async () => {
@@ -89,6 +96,24 @@ describe('federation resolve HTTP API', () => {
       status: 'pending',
     });
     expect(response.json().account_id).toBeTypeOf('string');
+  });
+
+  it('returns active device prekey bundles for an allowlisted peer', async () => {
+    const response = await signedPost('/_federation/v1/prekeys', {
+      localpart: 'bob',
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body).toMatchObject({
+      address: 'bob@auth.test',
+      domain: 'auth.test',
+      localpart: 'bob',
+    });
+    expect(body.devices).toHaveLength(1);
+    expect(body.devices[0].routing_id).toBeTypeOf('string');
+    expect(body.devices[0].bundle.identity_key).toBeTypeOf('string');
+    expect(body.devices[0].bundle.signed_prekey.id).toBeTypeOf('number');
+    expect(body.devices[0].bundle.one_time_prekey).not.toBeNull();
   });
 
   it('rejects a reused signed request and an unknown address', async () => {

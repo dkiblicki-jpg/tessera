@@ -2553,96 +2553,104 @@ export class IdentityService {
     await this.limiter.consume('prekey-bundle', auth.deviceId, 60, 5 * 60, now);
     return this.deps.sql.transaction(async (tx) => {
       await this.requireActiveDevice(tx, auth, now);
-      const device = await tx.query<{
-        id: string;
-        signal_device_id: number;
-        registration_id: number;
-        identity_key_pub: Uint8Array;
-        status: string;
-      }>(
-        `SELECT id, signal_device_id, registration_id, identity_key_pub, status
-           FROM devices WHERE id = $1`,
-        [targetDeviceId],
-      );
-      const target = device.rows[0];
-      if (target === undefined || target.status !== 'active') {
-        throw new IdentityNotFoundError('prekey_bundle_not_found');
-      }
-      const signed = await tx.query<{
-        key_id: number;
-        public_key: Uint8Array;
-        signature: Uint8Array | null;
-      }>(
-        `SELECT key_id, public_key, signature
-           FROM device_prekeys
-          WHERE device_id = $1 AND kind = 'signed'
-          ORDER BY uploaded_at DESC, key_id DESC
-          LIMIT 1`,
-        [targetDeviceId],
-      );
-      const kyber = await tx.query<{
-        key_id: number;
-        public_key: Uint8Array;
-        signature: Uint8Array | null;
-      }>(
-        `SELECT key_id, public_key, signature
-           FROM device_prekeys
-          WHERE device_id = $1 AND kind = 'kyber'
-          ORDER BY uploaded_at DESC, key_id DESC
-          LIMIT 1`,
-        [targetDeviceId],
-      );
-      if (
-        signed.rows[0] === undefined ||
-        kyber.rows[0] === undefined ||
-        signed.rows[0].signature === null ||
-        kyber.rows[0].signature === null
-      ) {
-        throw new IdentityNotFoundError('prekey_bundle_not_found');
-      }
-      // Consume a single one-time prekey atomically. libsignal permits a
-      // bundle without OTK, so depletion returns null rather than reusing one.
-      const otk = await tx.query<{ key_id: number; public_key: Uint8Array }>(
-        `WITH candidate AS (
-           SELECT key_id FROM device_prekeys
-            WHERE device_id = $1 AND kind = 'otk' AND consumed_at IS NULL
-            ORDER BY uploaded_at ASC, key_id ASC
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
-         )
-         UPDATE device_prekeys dp
-            SET consumed_at = $2
-           FROM candidate
-          WHERE dp.device_id = $1
-            AND dp.kind = 'otk'
-            AND dp.key_id = candidate.key_id
-         RETURNING dp.key_id, dp.public_key`,
-        [targetDeviceId, now],
-      );
-      const oneTime = otk.rows[0];
-      return {
-        device_id: target.signal_device_id,
-        registration_id: target.registration_id,
-        identity_key: base64urlEncode(target.identity_key_pub),
-        signed_prekey: {
-          id: signed.rows[0].key_id,
-          public_key: base64urlEncode(signed.rows[0].public_key),
-          signature: base64urlEncode(signed.rows[0].signature),
-        },
-        kyber_prekey: {
-          id: kyber.rows[0].key_id,
-          public_key: base64urlEncode(kyber.rows[0].public_key),
-          signature: base64urlEncode(kyber.rows[0].signature),
-        },
-        one_time_prekey:
-          oneTime === undefined
-            ? null
-            : {
-                id: oneTime.key_id,
-                public_key: base64urlEncode(oneTime.public_key),
-              },
-      };
+      return this.preKeyBundleForDevice(tx, targetDeviceId, now);
     });
+  }
+
+  private async preKeyBundleForDevice(
+    tx: Sql,
+    targetDeviceId: string,
+    now: Date,
+  ): Promise<PreKeyBundleView> {
+    const device = await tx.query<{
+      id: string;
+      signal_device_id: number;
+      registration_id: number;
+      identity_key_pub: Uint8Array;
+      status: string;
+    }>(
+      `SELECT id, signal_device_id, registration_id, identity_key_pub, status
+         FROM devices WHERE id = $1`,
+      [targetDeviceId],
+    );
+    const target = device.rows[0];
+    if (target === undefined || target.status !== 'active') {
+      throw new IdentityNotFoundError('prekey_bundle_not_found');
+    }
+    const signed = await tx.query<{
+      key_id: number;
+      public_key: Uint8Array;
+      signature: Uint8Array | null;
+    }>(
+      `SELECT key_id, public_key, signature
+         FROM device_prekeys
+        WHERE device_id = $1 AND kind = 'signed'
+        ORDER BY uploaded_at DESC, key_id DESC
+        LIMIT 1`,
+      [targetDeviceId],
+    );
+    const kyber = await tx.query<{
+      key_id: number;
+      public_key: Uint8Array;
+      signature: Uint8Array | null;
+    }>(
+      `SELECT key_id, public_key, signature
+         FROM device_prekeys
+        WHERE device_id = $1 AND kind = 'kyber'
+        ORDER BY uploaded_at DESC, key_id DESC
+        LIMIT 1`,
+      [targetDeviceId],
+    );
+    if (
+      signed.rows[0] === undefined ||
+      kyber.rows[0] === undefined ||
+      signed.rows[0].signature === null ||
+      kyber.rows[0].signature === null
+    ) {
+      throw new IdentityNotFoundError('prekey_bundle_not_found');
+    }
+    // Consume a single one-time prekey atomically. libsignal permits a
+    // bundle without OTK, so depletion returns null rather than reusing one.
+    const otk = await tx.query<{ key_id: number; public_key: Uint8Array }>(
+      `WITH candidate AS (
+         SELECT key_id FROM device_prekeys
+          WHERE device_id = $1 AND kind = 'otk' AND consumed_at IS NULL
+          ORDER BY uploaded_at ASC, key_id ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+       )
+       UPDATE device_prekeys dp
+          SET consumed_at = $2
+         FROM candidate
+        WHERE dp.device_id = $1
+          AND dp.kind = 'otk'
+          AND dp.key_id = candidate.key_id
+       RETURNING dp.key_id, dp.public_key`,
+      [targetDeviceId, now],
+    );
+    const oneTime = otk.rows[0];
+    return {
+      device_id: target.signal_device_id,
+      registration_id: target.registration_id,
+      identity_key: base64urlEncode(target.identity_key_pub),
+      signed_prekey: {
+        id: signed.rows[0].key_id,
+        public_key: base64urlEncode(signed.rows[0].public_key),
+        signature: base64urlEncode(signed.rows[0].signature),
+      },
+      kyber_prekey: {
+        id: kyber.rows[0].key_id,
+        public_key: base64urlEncode(kyber.rows[0].public_key),
+        signature: base64urlEncode(kyber.rows[0].signature),
+      },
+      one_time_prekey:
+        oneTime === undefined
+          ? null
+          : {
+              id: oneTime.key_id,
+              public_key: base64urlEncode(oneTime.public_key),
+            },
+    };
   }
 
   /**
@@ -2684,6 +2692,74 @@ export class IdentityService {
       account_id: account.id,
       status: account.status,
     };
+  }
+
+  /**
+   * Federation-only prekey lookup by address. Returns active device bundles
+   * plus the opaque routing id needed to build a remote libsignal address.
+   * One-time prekeys are consumed exactly as for a local device lookup.
+   */
+  async resolvePreKeyBundles(
+    localpartInput: string,
+    now = this.now(),
+  ): Promise<{
+    address: string;
+    domain: string;
+    localpart: string;
+    account_id: string;
+    devices: Array<{
+      device_uuid: string;
+      routing_id: string;
+      bundle: PreKeyBundleView;
+    }>;
+  }> {
+    const localpart = localpartInput.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{1,30}[a-z0-9]$/u.test(localpart)) {
+      throw new IdentityNotFoundError('prekey_bundle_not_found');
+    }
+    return this.deps.sql.transaction(async (tx) => {
+      const accountRows = await tx.query<{ id: string; localpart: string }>(
+        `SELECT id, localpart FROM accounts
+          WHERE lower(localpart) = $1 AND status = 'active'`,
+        [localpart],
+      );
+      const account = accountRows.rows[0];
+      if (account === undefined) {
+        throw new IdentityNotFoundError('prekey_bundle_not_found');
+      }
+      const devices = await tx.query<{
+        id: string;
+        routing_id: Uint8Array;
+      }>(
+        `SELECT id, routing_id FROM devices
+          WHERE account_id = $1 AND status = 'active'
+          ORDER BY signal_device_id ASC`,
+        [account.id],
+      );
+      if (devices.rows.length === 0) {
+        throw new IdentityNotFoundError('prekey_bundle_not_found');
+      }
+      const bundles: Array<{
+        device_uuid: string;
+        routing_id: string;
+        bundle: PreKeyBundleView;
+      }> = [];
+      for (const device of devices.rows) {
+        bundles.push({
+          device_uuid: device.id,
+          routing_id: base64urlEncode(device.routing_id),
+          bundle: await this.preKeyBundleForDevice(tx, device.id, now),
+        });
+      }
+      const domain = this.deps.config.rpId;
+      return {
+        address: `${account.localpart}@${domain}`,
+        domain,
+        localpart: account.localpart,
+        account_id: account.id,
+        devices: bundles,
+      };
+    });
   }
 
   /**
