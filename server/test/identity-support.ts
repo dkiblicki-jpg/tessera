@@ -65,6 +65,7 @@ export async function createIdentityEnv(
     '007_invite_registration.sql',
     '008_admin_ui.sql',
     '009_user_addresses.sql',
+    '010_federation_peers.sql',
   ]) {
     const path = fileURLToPath(
       new URL(`../migrations/accounts/${file}`, import.meta.url),

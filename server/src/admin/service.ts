@@ -5,6 +5,7 @@ import type { KeyService } from '../identity/kms.js';
 import type { IdentityService } from '../identity/service.js';
 import { sha256 } from '../identity/util.js';
 import { verifyTotp } from '../identity/totp.js';
+import type { FederationService, FederationPeer } from '../federation/service.js';
 
 export interface AdminSessionContext {
   readonly sessionId: string;
@@ -30,6 +31,7 @@ export class AdminService {
       sql: Sql;
       keys: KeyService;
       identity: IdentityService;
+      federation?: FederationService;
       now?: () => Date;
     },
   ) {
@@ -223,6 +225,28 @@ export class AdminService {
         LIMIT 200`,
     );
     return rows.rows;
+  }
+
+  async listFederationPeers(): Promise<FederationPeer[]> {
+    if (this.deps.federation === undefined) return [];
+    return this.deps.federation.listPeers();
+  }
+
+  async addFederationPeer(domain: string): Promise<FederationPeer> {
+    if (this.deps.federation === undefined) {
+      throw new Error('federation_unavailable');
+    }
+    const peer = await this.deps.federation.addPeer(domain);
+    await this.audit('admin.federation.peer.added', 'success', { domain: peer.domain });
+    return peer;
+  }
+
+  async removeFederationPeer(domain: string): Promise<void> {
+    if (this.deps.federation === undefined) {
+      throw new Error('federation_unavailable');
+    }
+    await this.deps.federation.removePeer(domain);
+    await this.audit('admin.federation.peer.removed', 'success', { domain });
   }
 
   async listAudit(): Promise<

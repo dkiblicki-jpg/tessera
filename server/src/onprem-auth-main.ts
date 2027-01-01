@@ -9,6 +9,7 @@ import { DisabledSmsSender } from './identity/sms.js';
 import { loadLocalKmsFromFiles } from './identity/local-kms-file.js';
 import { AdminService } from './admin/service.js';
 import { registerAdminRoutes } from './admin/http.js';
+import { FederationService } from './federation/service.js';
 
 interface RuntimeConfig {
   readonly databaseUrl: string;
@@ -172,7 +173,13 @@ async function main(): Promise<void> {
     androidAssetLinkFingerprints: config.androidAssetLinkFingerprints,
     logger: true,
   });
-  const admin = new AdminService({ sql, keys, identity: service });
+  const federation = new FederationService({ sql });
+  const admin = new AdminService({
+    sql,
+    keys,
+    identity: service,
+    federation,
+  });
   registerAdminRoutes(app, { service: admin });
   app.log.warn(
     { event: 'onprem_pilot_mode' },

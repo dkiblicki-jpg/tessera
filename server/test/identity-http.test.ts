@@ -618,6 +618,20 @@ describe('auth HTTP API', () => {
     expect(accounts.rows.length).toBeGreaterThan(0);
   });
 
+  it('publishes federation discovery metadata', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/.well-known/tessera-federation.json',
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      version: 'tessera-federation/1',
+      domain: env.config.rpId,
+      endpoint: `${env.config.publicOrigin}/_federation/v1`,
+    });
+    expect(response.json().server_keys.keys.length).toBeGreaterThan(0);
+  });
+
   it('serves Android asset links for the configured signing certificate', async () => {
     const fingerprint = 'AA:'.repeat(31) + 'AA';
     const assetApp = buildAuthApp({

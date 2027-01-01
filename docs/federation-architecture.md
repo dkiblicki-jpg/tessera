@@ -1,6 +1,9 @@
 # Федерация self-hosted серверов (cross-org messaging)
 
-Статус: **проектное решение, 2027-01-01**. Cross-org messaging обязателен.
+Статус: **проектное решение, 2027-01-01**. Реализован только discovery/allowlist
+slice (well-known, peer table, admin page). Address resolution, подписанные
+server-to-server запросы, prekey/envelope/receipts и remote-contact UI ещё не
+реализованы. Cross-org messaging обязателен.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 

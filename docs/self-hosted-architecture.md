@@ -189,8 +189,8 @@ Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
 
 Статус: добавлен минимальный web admin UI на `/admin` (password + TOTP,
 Argon2id, session cookie + CSRF, bootstrap через `pnpm admin:create`).
-Пока есть dashboard, invites, users/devices, audit; federation allowlist,
-backup/restore и key rotation UI ещё не сделаны.
+Пока есть dashboard, invites, users/devices, federation discovery allowlist,
+audit; backup/restore и key rotation UI ещё не сделаны.
 
 Нужны новые возможности:
 

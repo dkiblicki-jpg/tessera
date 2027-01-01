@@ -13,6 +13,7 @@ import type { KeyService } from './kms.js';
 import type { IdentityService } from './service.js';
 import type { IdentityConfig } from './config.js';
 import type { DeviceRegistrationInput, PreKeyUploadInput } from './types.js';
+import { federationMetadata } from '../federation/service.js';
 import {
   IdentityAttestationError,
   IdentityAuthError,
@@ -274,6 +275,13 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
 
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/.well-known/jwks.json', async () => deps.keys.jwks());
+  app.get('/.well-known/tessera-federation.json', async () =>
+    federationMetadata(
+      deps.config.rpId,
+      `${deps.config.publicOrigin.replace(/\/$/u, '')}/_federation/v1`,
+      await deps.keys.jwks(),
+    ),
+  );
   app.get('/.well-known/assetlinks.json', async (_request, reply) => {
     const fingerprints = deps.androidAssetLinkFingerprints ?? [];
     if (fingerprints.length === 0) {

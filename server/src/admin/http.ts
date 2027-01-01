@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AdminService, AdminSessionContext } from './service.js';
+import type { FederationPeer } from '../federation/service.js';
 
 const SESSION_COOKIE = 'tessera_admin';
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -181,6 +182,65 @@ available in this pilot build.</p>`,
     if (context === undefined) return;
     return html(reply, 200, page('Audit', auditPage(await deps.service.listAudit()), context));
   });
+
+  app.get('/admin/federation', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(
+      reply,
+      200,
+      page('Federation', federationPage(await deps.service.listFederationPeers(), context), context),
+    );
+  });
+
+  app.post('/admin/federation', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    try {
+      const peer = await deps.service.addFederationPeer(form.get('domain') ?? '');
+      return html(
+        reply,
+        200,
+        page(
+          'Federation peer added',
+          `<p>Discovered and allowed <code>${escapeHtml(peer.domain)}</code>.</p>
+<p>Endpoint: <code>${escapeHtml(peer.endpoint)}</code></p>
+<p><a href="/admin/federation">Back to federation</a></p>`,
+          context,
+        ),
+      );
+    } catch {
+      return html(
+        reply,
+        400,
+        page(
+          'Federation discovery failed',
+          `<p>The peer metadata could not be fetched or validated. Check the domain, HTTPS endpoint and metadata.</p>
+<p><a href="/admin/federation">Back</a></p>`,
+          context,
+        ),
+      );
+    }
+  });
+
+  app.post('/admin/federation/remove', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    try {
+      await deps.service.removeFederationPeer(form.get('domain') ?? '');
+    } catch {
+      return html(reply, 400, page('Federation peer not removed', '<p>Invalid peer.</p>', context));
+    }
+    return reply.code(303).header('location', '/admin/federation').send();
+  });
 }
 
 function formBody(request: FastifyRequest): URLSearchParams {
@@ -233,6 +293,7 @@ function nav(context: AdminSessionContext): string {
 <a href="/admin">Dashboard</a>
 <a href="/admin/invites">Invitations</a>
 <a href="/admin/users">Users</a>
+<a href="/admin/federation">Federation</a>
 <a href="/admin/audit">Audit</a>
 <form method="post" action="/admin/logout" style="display:inline">
 <input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
@@ -281,6 +342,35 @@ function invitesPage(
 <p>Each localpart is unique in this organization; the address is localpart@this-server-domain.</p>
 <table><thead><tr><th>ID</th><th>Localpart</th><th>Created</th><th>Expires</th><th>Status</th></tr></thead>
 <tbody>${rows || '<tr><td colspan="5">No invites yet.</td></tr>'}</tbody></table>`;
+}
+
+function federationPage(
+  peers: FederationPeer[],
+  context: AdminSessionContext,
+): string {
+  const rows = peers
+    .map((peer) => {
+      const kids = peer.server_keys.keys
+        .map((key) => (typeof key.kid === 'string' ? key.kid : '?'))
+        .join(', ');
+      return `<tr><td>${escapeHtml(peer.domain)}</td><td>${escapeHtml(peer.endpoint)}</td><td>${escapeHtml(
+        kids,
+      )}</td><td>${peer.allowed ? 'allowed' : 'blocked'}</td><td>${escapeHtml(
+        formatDate(peer.discovered_at),
+      )}</td><td><form method="post" action="/admin/federation/remove" style="margin:0">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<input type="hidden" name="domain" value="${escapeHtml(peer.domain)}">
+<button type="submit">Remove</button></form></td></tr>`;
+    })
+    .join('');
+  return `<form method="post" action="/admin/federation">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<label>Peer domain <input name="domain" type="text" placeholder="partner.example.org" required></label>
+<button type="submit">Discover and allow</button>
+</form>
+<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Address resolution and message forwarding are not implemented in this pilot slice.</p>
+<table><thead><tr><th>Domain</th><th>Endpoint</th><th>Server key IDs</th><th>Status</th><th>Discovered</th><th></th></tr></thead>
+<tbody>${rows || '<tr><td colspan="6">No federation peers yet.</td></tr>'}</tbody></table>`;
 }
 
 function usersPage(
