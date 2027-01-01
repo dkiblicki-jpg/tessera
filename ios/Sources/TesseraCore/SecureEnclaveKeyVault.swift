@@ -63,7 +63,7 @@ public final class SecureEnclaveKeyVault {
         let ephemeral = P256.KeyAgreement.PrivateKey()
         let shared = try ephemeral.sharedSecretFromKeyAgreement(with: seKey.publicKey)
         let wrappingKey = HKDF<SHA256>.deriveKey(
-            inputKeyMaterial: shared,
+            inputKeyMaterial: SymmetricKey(data: shared),
             salt: Data(),
             info: Data("tessera.dek.wrap.v1".utf8),
             outputByteCount: 32
@@ -93,7 +93,7 @@ public final class SecureEnclaveKeyVault {
         let ephemeral = try P256.KeyAgreement.PublicKey(rawRepresentation: ephemeralBytes)
         let shared = try seKey.sharedSecretFromKeyAgreement(with: ephemeral)
         let wrappingKey = HKDF<SHA256>.deriveKey(
-            inputKeyMaterial: shared,
+            inputKeyMaterial: SymmetricKey(data: shared),
             salt: Data(),
             info: Data("tessera.dek.wrap.v1".utf8),
             outputByteCount: 32
