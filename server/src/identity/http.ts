@@ -39,6 +39,9 @@ const VerifySmsSchema = z
     code: z.string().regex(/^[0-9]{6}$/u),
   })
   .strict();
+const InviteRedeemSchema = z
+  .object({ code: z.string().min(24).max(256) })
+  .strict();
 const TicketSchema = z.object({ ticket: z.string().min(1) }).strict();
 const DeviceStatusSchema = z.object({ device_id: z.string().uuid() }).strict();
 const WebAuthnCompleteSchema = z
@@ -282,6 +285,13 @@ export function buildAuthApp(deps: AuthAppDeps): FastifyInstance {
     const body = VerifySmsSchema.safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
     const result = await deps.service.verifySms(body.data.challenge_id, body.data.code);
+    return reply.code(200).send(result);
+  });
+
+  app.post('/v1/registration/invite', async (request, reply) => {
+    const body = InviteRedeemSchema.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'invalid_request' });
+    const result = await deps.service.redeemInvite(body.data.code);
     return reply.code(200).send(result);
   });
 

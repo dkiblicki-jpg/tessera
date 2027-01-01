@@ -3,6 +3,13 @@ export interface WakePublisher {
   wake(routingId: Buffer): Promise<void>;
 }
 
+/** No-push deployment: WebSocket/pull remains available without FCM/APNs. */
+export class NoopWakePublisher implements WakePublisher {
+  async wake(_routingId: Buffer): Promise<void> {
+    return;
+  }
+}
+
 /**
  * Internal push-service client. The call carries only an opaque routing id;
  * the push service resolves it to an encrypted FCM/APNs token and sends a

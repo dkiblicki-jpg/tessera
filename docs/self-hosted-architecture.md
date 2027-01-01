@@ -165,8 +165,10 @@ TestFlight/App Store всё ещё нужен Apple Developer Program.
 Текущий код требует AWS KMS/Secrets Manager. Для on-prem нужно:
 
 - интерфейс `KeyService` уже есть; добавлен `LocalKmsKeyService` (field
-  encryption/HMAC/ES256 JWT, unit tests), но `auth-main` ещё не переключён на
-  него — это следующий шаг;
+  encryption/HMAC/ES256 JWT, unit tests) + загрузчик файлов master/private;
+  новый `onprem-auth-main` использует его и invite-only. Старый `auth-main`
+  всё ещё AWS-режим; Android enrollment/admin UI/Key Attestation/federation
+  ещё не подключены;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;

@@ -7,16 +7,16 @@ review).
 
 ## 10.1 Текущие подтверждённые результаты (2027-01-01)
 
-`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 12 test files / 78 tests
+`pnpm typecheck`, `pnpm test`, `pnpm build` — успешно. 13 test files / 81 tests
 passed; 2 optional live PostgreSQL tests (wake bus, two-instance relay) are
-skipped without `TEST_DATABASE_URL` (14 files / 80 tests including live).
+skipped without `TEST_DATABASE_URL` (15 files / 83 tests including live).
 One-shot attestation replay cache `attestation_replays` (hash-only, 10 min)
 and Play Integrity challenge binding (ticket → nonce) are covered by identity
 and attestation tests ([replay evidence](evidence/2026-12-31-attestation-replay.md),
 [challenge binding evidence](evidence/2026-12-31-play-integrity-challenge-binding.md));
 device rename/passkey HTTP routes are covered by
 [HTTP route evidence](evidence/2026-12-31-http-device-passkey-routes.md). Local
-KMS field/HMAC/JWT adapters are covered by `test/local-kms.test.ts`.
+KMS field/HMAC/JWT adapters are covered by `test/local-kms.test.ts`; invite-only onboarding is covered by `test/invite-onboarding.test.ts` and the HTTP invite route test.
 Android `:core` unit tests: 74 tests в 11 файлах, 0 failures (attachment crypto/transport/per-device retry/recipient fan-out/self-sync, multi-device fan-out/self-sync, delivery/read receipts, attestation token client, DPoP,
 AuthApi/device registration, prekey/resolve/upload/device identity, SMS
 lost-TOTP fallback client, TOTP/Argon2,

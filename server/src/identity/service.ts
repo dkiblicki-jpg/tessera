@@ -66,9 +66,9 @@ import { RateLimiter } from './rate-limit.js';
 
 interface AccountRow extends Record<string, unknown> {
   id: string;
-  phone_enc: Uint8Array;
-  phone_key_id: string;
-  phone_hmac: Uint8Array;
+  phone_enc: Uint8Array | null;
+  phone_key_id: string | null;
+  phone_hmac: Uint8Array | null;
   status: 'pending' | 'active' | 'deleting' | 'deleted';
 }
 
@@ -261,6 +261,65 @@ export class IdentityService {
     };
   }
 
+  /**
+   * Admin-only invite creation (the admin UI/CLI is the caller). The returned
+   * code is shown once; only its SHA-256 hash is stored. Invite accounts have
+   * no phone/SMS factor and are onboarded with passkey + TOTP + recovery codes.
+   */
+  async createInvite(
+    now = this.now(),
+    ttlSeconds = 24 * 60 * 60,
+  ): Promise<{ code: string; expires_at: string }> {
+    if (!Number.isInteger(ttlSeconds) || ttlSeconds < 60 || ttlSeconds > 7 * 24 * 60 * 60) {
+      throw new IdentityInputError('invalid_invite_ttl');
+    }
+    const code = randomBytes(24).toString('base64url');
+    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
+    await this.deps.sql.query(
+      `INSERT INTO registration_invites (id, code_hash, expires_at, created_at)
+       VALUES ($1, $2, $3, $4)`,
+      [randomUUID(), sha256(code), expiresAt, now],
+    );
+    return { code, expires_at: expiresAt.toISOString() };
+  }
+
+  /**
+   * Redeem a one-time admin invite. No SMS/phone flow is involved; the account
+   * is created pending and the returned ticket continues through passkey,
+   * TOTP, recovery-code enrollment and device registration.
+   */
+  async redeemInvite(
+    code: string,
+    now = this.now(),
+  ): Promise<{ ticket: string }> {
+    if (code.length < 24 || code.length > 256) {
+      throw new IdentityAuthError('invalid_invite');
+    }
+    return this.deps.sql.transaction(async (tx) => {
+      const consumed = await tx.query<{ id: string }>(
+        `UPDATE registration_invites
+            SET consumed_at = $1
+          WHERE code_hash = $2
+            AND consumed_at IS NULL
+            AND expires_at > $3
+          RETURNING id`,
+        [now, sha256(code), now],
+      );
+      if (consumed.rows[0] === undefined) {
+        throw new IdentityAuthError('invalid_invite');
+      }
+      const accountId = randomUUID();
+      await tx.query(
+        `INSERT INTO accounts (id, status, created_at)
+         VALUES ($1, 'pending', $2)`,
+        [accountId, now],
+      );
+      const ticket = await this.createTicket(tx, accountId, 'register', now);
+      await this.audit(tx, 'registration.invite', accountId, null, 'success', {});
+      return { ticket };
+    });
+  }
+
   async verifySms(challengeId: string, code: string, now = this.now()): Promise<SmsVerifyResult> {
     const challenge = await this.verifySmsChallenge(challengeId, code, now);
     return this.deps.sql.transaction(async (tx) => {
@@ -328,6 +387,7 @@ export class IdentityService {
     if (
       row === undefined ||
       row.status !== 'active' ||
+      row.phone_hmac === null ||
       !safeEqual(phoneHmac, Buffer.from(row.phone_hmac))
     ) {
       throw new IdentityAuthError('invalid_phone');
@@ -358,6 +418,7 @@ export class IdentityService {
     if (
       row === undefined ||
       row.status !== 'active' ||
+      row.phone_hmac === null ||
       !safeEqual(phoneHmac, Buffer.from(row.phone_hmac)) ||
       !safeEqual(Buffer.from(challenge.phone_hmac), Buffer.from(row.phone_hmac))
     ) {

@@ -1,0 +1,184 @@
+import { createLocalJWKSet } from 'jose';
+import { buildAuthApp } from './identity/http.js';
+import { IdentityService } from './identity/service.js';
+import { SqlDpopReplayStore, DeviceAuthenticator } from './auth.js';
+import { createPostgresSql } from './postgres.js';
+import { defaultIdentityConfig } from './identity/config.js';
+import { HttpRelayRevoker } from './identity/relay-revoker.js';
+import { DisabledSmsSender } from './identity/sms.js';
+import { loadLocalKmsFromFiles } from './identity/local-kms-file.js';
+
+interface RuntimeConfig {
+  readonly databaseUrl: string;
+  readonly masterKeyPath: string;
+  readonly jwtPrivateKeyPath: string;
+  readonly fieldKeyId: string;
+  readonly hmacKeyId: string;
+  readonly signingKeyId: string;
+  readonly relayInternalDrainUrl: string;
+  readonly internalServiceToken: string;
+  readonly rpId: string;
+  readonly rpName: string;
+  readonly expectedOrigin: string;
+  readonly publicOrigin: string;
+  readonly issuer: string;
+  readonly audience: string;
+  readonly listenHost: string;
+  readonly listenPort: number;
+}
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (value === undefined || value.trim() === '') {
+    throw new Error(`missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+function httpsUrl(name: string, value: string): string {
+  const url = new URL(value);
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost') {
+    throw new Error(`${name} must use HTTPS`);
+  }
+  return url.toString();
+}
+
+function loadConfig(): RuntimeConfig {
+  return {
+    databaseUrl: required('DATABASE_URL'),
+    masterKeyPath: required('LOCAL_KMS_MASTER_KEY_FILE'),
+    jwtPrivateKeyPath: required('LOCAL_KMS_JWT_PRIVATE_KEY_FILE'),
+    fieldKeyId: required('LOCAL_KMS_FIELD_KEY_ID'),
+    hmacKeyId: required('LOCAL_KMS_HMAC_KEY_ID'),
+    signingKeyId: required('LOCAL_KMS_SIGNING_KEY_ID'),
+    relayInternalDrainUrl: httpsUrl(
+      'RELAY_INTERNAL_DRAIN_URL',
+      required('RELAY_INTERNAL_DRAIN_URL'),
+    ),
+    internalServiceToken: required('INTERNAL_SERVICE_TOKEN'),
+    rpId: required('AUTH_RP_ID'),
+    rpName: process.env.AUTH_RP_NAME ?? 'Tessera',
+    expectedOrigin: httpsUrl(
+      'AUTH_EXPECTED_ORIGIN',
+      required('AUTH_EXPECTED_ORIGIN'),
+    ),
+    publicOrigin: httpsUrl('AUTH_PUBLIC_ORIGIN', required('AUTH_PUBLIC_ORIGIN')),
+    issuer: required('AUTH_ISSUER'),
+    audience: required('AUTH_AUDIENCE'),
+    listenHost: process.env.LISTEN_HOST ?? '127.0.0.1',
+    listenPort: Number(process.env.LISTEN_PORT ?? '8081'),
+  };
+}
+
+async function main(): Promise<void> {
+  const config = loadConfig();
+  if (!Number.isInteger(config.listenPort) || config.listenPort < 1) {
+    throw new Error('invalid LISTEN_PORT');
+  }
+
+  const sql = createPostgresSql(config.databaseUrl);
+  const replayStore = new SqlDpopReplayStore(sql);
+  const keys = loadLocalKmsFromFiles({
+    masterKeyPath: config.masterKeyPath,
+    jwtPrivateKeyPath: config.jwtPrivateKeyPath,
+    fieldKeyId: config.fieldKeyId,
+    hmacKeyId: config.hmacKeyId,
+    signingKeyId: config.signingKeyId,
+  });
+  const identityConfig = defaultIdentityConfig({
+    rpName: config.rpName,
+    rpId: config.rpId,
+    expectedOrigin: new URL(config.expectedOrigin).origin,
+    publicOrigin: new URL(config.publicOrigin).origin,
+    issuer: config.issuer,
+    audience: config.audience,
+  });
+  const relayRevoker = new HttpRelayRevoker(
+    config.relayInternalDrainUrl,
+    keys,
+    identityConfig.issuer,
+    identityConfig.audience,
+  );
+
+  // On-prem pilot: no SMS provider and no Play Integrity/App Attest. Invite
+  // onboarding does not use SMS; device attestation is a follow-up gate.
+  const service = new IdentityService({
+    sql,
+    keys,
+    sms: new DisabledSmsSender(),
+    replayStore,
+    config: identityConfig,
+    relayRevoker,
+  });
+  const authenticator = new DeviceAuthenticator({
+    jwks: createLocalJWKSet(await keys.jwks()),
+    issuer: identityConfig.issuer,
+    audience: identityConfig.audience,
+    publicOrigin: identityConfig.publicOrigin,
+    replayStore,
+    isDeviceActive: (deviceId) => service.isDeviceUsable(deviceId),
+  });
+  const app = buildAuthApp({
+    service,
+    authenticator,
+    keys,
+    config: identityConfig,
+    internalServiceToken: config.internalServiceToken,
+    logger: true,
+  });
+  app.log.warn(
+    { event: 'onprem_pilot_mode' },
+    'SMS and device attestation are disabled; invite-only onboarding is enabled',
+  );
+
+  const cleanup = async (): Promise<void> => {
+    try {
+      await sql.query(`DELETE FROM dpop_replays WHERE expires_at <= now()`);
+      await sql.query(
+        `DELETE FROM sms_challenges WHERE expires_at < now() - interval '1 day'`,
+      );
+      await sql.query(
+        `DELETE FROM auth_challenges WHERE expires_at < now() - interval '1 day'`,
+      );
+      await sql.query(
+        `DELETE FROM flow_tickets WHERE expires_at < now() - interval '1 day'`,
+      );
+      await sql.query(`DELETE FROM rate_limits WHERE expires_at <= now()`);
+      await sql.query(
+        `DELETE FROM registration_invites WHERE expires_at < now() - interval '1 day'`,
+      );
+      await sql.query(
+        `DELETE FROM recovery_requests
+          WHERE (status = 'cancelled' AND cancelled_at < now() - interval '1 day')
+             OR (status = 'claimed' AND claimed_at < now() - interval '30 days')
+             OR (status = 'pending' AND expires_at < now() - interval '1 day')`,
+      );
+      await service.processPendingDrains(100, new Date());
+    } catch {
+      app.log.error({ event: 'auth_cleanup_failed' }, 'auth_cleanup_failed');
+    }
+  };
+  const timer = setInterval(() => void cleanup(), 60_000);
+  timer.unref();
+  await cleanup();
+
+  const shutdown = async (signal: string): Promise<void> => {
+    clearInterval(timer);
+    app.log.info({ event: 'shutdown', signal }, 'shutdown');
+    await app.close();
+    await sql.close();
+  };
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
+
+  await app.listen({ host: config.listenHost, port: config.listenPort });
+}
+
+main().catch((error: unknown) => {
+  const message =
+    error instanceof Error && error.message.startsWith('missing required')
+      ? error.message
+      : 'startup_failed';
+  process.stderr.write(`${message}\n`);
+  process.exitCode = 1;
+});

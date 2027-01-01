@@ -595,6 +595,29 @@ describe('auth HTTP API', () => {
     expect((await list()).json().passkeys).toHaveLength(1);
   });
 
+  it('redeems an invite into a registration ticket over HTTP', async () => {
+    const invite = await env.service.createInvite(env.clock.now);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/registration/invite',
+      payload: { code: invite.code },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(typeof response.json().ticket).toBe('string');
+
+    const reused = await app.inject({
+      method: 'POST',
+      url: '/v1/registration/invite',
+      payload: { code: invite.code },
+    });
+    expect(reused.statusCode).toBe(401);
+
+    const accounts = await env.sql.query<{ phone_enc: Uint8Array | null }>(
+      'SELECT phone_enc FROM accounts WHERE phone_enc IS NULL',
+    );
+    expect(accounts.rows.length).toBeGreaterThan(0);
+  });
+
   it('resets TOTP over HTTP before accepting the new secret', async () => {
     const account = await registerAccount(env, '+14155550132');
     const { token } = await httpStepUp(env, account, 'totp.reset');

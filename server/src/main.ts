@@ -15,7 +15,7 @@ import { createPostgresSql } from './postgres.js';
 import { RelayHub } from './relay-hub.js';
 import { RelayRateLimiter } from './relay-rate-limit.js';
 import { PostgresWakeBus } from './wake-bus.js';
-import { HttpWakePublisher } from './wake.js';
+import { HttpWakePublisher, NoopWakePublisher } from './wake.js';
 
 interface RuntimeConfig {
   readonly databaseUrl: string;
@@ -25,7 +25,7 @@ interface RuntimeConfig {
   readonly issuer: string;
   readonly audience: string;
   readonly publicOrigin: string;
-  readonly wakeUrl: string;
+  readonly wakeUrl: string | undefined;
   readonly listenHost: string;
   readonly listenPort: number;
   readonly maxEnvelopesPerRouting: number;
@@ -72,7 +72,11 @@ function loadConfig(): RuntimeConfig {
     publicOrigin: new URL(
       httpsUrl('PUBLIC_ORIGIN', required('PUBLIC_ORIGIN')),
     ).origin,
-    wakeUrl: httpsUrl('PUSH_WAKE_URL', required('PUSH_WAKE_URL')),
+    wakeUrl:
+      process.env.PUSH_WAKE_URL === undefined ||
+      process.env.PUSH_WAKE_URL.trim() === ''
+        ? undefined
+        : httpsUrl('PUSH_WAKE_URL', process.env.PUSH_WAKE_URL),
     listenHost: process.env.LISTEN_HOST ?? '127.0.0.1',
     listenPort: Number(process.env.LISTEN_PORT ?? '8080'),
     maxEnvelopesPerRouting: positiveInt(
@@ -136,7 +140,10 @@ async function main(): Promise<void> {
   const app = buildApp({
     authenticator,
     store,
-    wakePublisher: new HttpWakePublisher(config.wakeUrl),
+    wakePublisher:
+      config.wakeUrl === undefined
+        ? new NoopWakePublisher()
+        : new HttpWakePublisher(config.wakeUrl),
     internalAuthenticator,
     hub,
     ...(wakeBus === undefined ? {} : { wakeBus }),

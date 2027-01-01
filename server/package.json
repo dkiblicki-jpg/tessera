@@ -13,8 +13,11 @@
     "test:watch": "vitest",
     "dev": "tsx src/main.ts",
     "dev:auth": "tsx src/auth-main.ts",
+    "dev:auth:onprem": "tsx src/onprem-auth-main.ts",
     "dev:push": "tsx src/push/main.ts",
+    "onprem:init": "tsx scripts/init-onprem.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "invite:create": "tsx scripts/create-invite.ts",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

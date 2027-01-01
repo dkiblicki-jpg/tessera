@@ -18,3 +18,14 @@ export class RecordingSmsSender implements SmsSender {
     this.messages.push(message);
   }
 }
+
+/**
+ * Self-hosted pilot configuration without an SMS provider. Invite-only
+ * onboarding does not call SMS; any SMS path is explicitly unavailable rather
+ * than silently succeeding or leaking a code into logs.
+ */
+export class DisabledSmsSender implements SmsSender {
+  async send(_message: SmsMessage): Promise<void> {
+    throw new Error('sms_disabled');
+  }
+}

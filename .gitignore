@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.onprem.example
 *.pem
 *.p12
 *.pfx
