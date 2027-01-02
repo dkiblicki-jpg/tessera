@@ -41,7 +41,9 @@ Tessera — проектный репозиторий защищённого м�
 build; on-prem Compose — PostgreSQL 18, auth, relay, Caddy HTTPS with
 internal CA, admin bootstrap/login/invite, invite API, backup/restore и
 restart persistence на WSL2; federation lab — два TLS-сервера, signed resolve,
-allowlist/block, rate limit, key rotation и admin fingerprints; Android `:core` — 84 JVM unit-тестов, `:app` — 38 unit-тестов,
+allowlist/block, rate limit, key rotation и admin fingerprints; admin UI —
+system/version, accounts backup download/restore, admin reset/change password,
+signing-key rotation CLI; Android `:core` — 84 JVM unit-тестов, `:app` — 38 unit-тестов,
 `assembleDebug`, install/launch на API 37 emulator (fail-closed
 **Configuration required** без сетевых запросов); instrumentation — **10 core
 тестов, 0 failures на API 37**, включая `deleteConversation`,

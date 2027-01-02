@@ -125,9 +125,9 @@ The admin UI currently exposes dashboard, invitations, users/devices,
 federation peer discovery/allowlist, and audit. Signed address resolution,
 remote prekey/device lookup, device-facing federation API and server-to-server
 envelope delivery are implemented; Android remote contacts, attachments,
-receipts and safety numbers are covered by the two-transport core test. There
-is no key-rotation or update-control UI; backup/restore is available through
-the manual scripts below.
+receipts and safety numbers are covered by the two-transport core test. The admin UI also has **System** (version/health/migration/key IDs) and
+**Backup** (download/restore accounts DB); key rotation is a host CLI
+(`onprem:rotate-signing`) plus restart, not a web control.
 
 ## 5. Invite-only registration
 
@@ -151,14 +151,21 @@ flow. Do not put invite codes in logs, chat, or tickets.
   unreadable. Manual scripts from `deploy/onprem`:
   `./backup-accounts.sh /secure/path/accounts.dump` and
   `./verify-restore.sh /secure/path/accounts.dump` (the latter restores into a
-  temporary database and drops it). No PITR/automated backup schedule is
-  configured yet.
+  temporary database and drops it). The admin **Backup** page also downloads
+  and restores the accounts DB (single-transaction restore with explicit
+  confirmation); see [the operations runbook](../../docs/runbooks/onprem-operations.md).
+  No PITR/automated backup schedule is configured yet.
 - **Relay DB**: **no backup/PITR/snapshot** by design. Do not configure automatic
   backups on the relay volume/DB. Envelopes are temporary and may be lost.
-- **Keys**: offline backup of `master.key` and `jwt-signing.pem`; never put them
-  in Git or object storage without encryption.
+- **Keys**: offline backup of `master.key`, `jwt-signing.pem` and
+  `federation-signing.pem`; never put them in Git or object storage without
+  encryption. JWT/federation signing-key rotation uses
+  `pnpm onprem:rotate-signing`; restart is required.
+- **Admin lockout**: `pnpm admin:reset` from a host shell prints a new TOTP URI;
+  signed-in admins can change their password under **Security**.
 - **Updates**: back up accounts DB and keys, pull the new source, rebuild, and
-  run `docker compose up -d`. Migration services run before auth/relay.
+  run `docker compose up -d`. Migration services run before auth/relay. There is
+  no self-update UI.
 - **Logs**: no message content; review logs for plaintext/secret leaks.
 
 ## 7. Known pilot limits
@@ -172,8 +179,8 @@ flow. Do not put invite codes in logs, chat, or tickets.
   are in [deploy/federation-lab](../federation-lab/README.md), not on a customer
   public DNS/ACME stand;
 - no HSM/customer KMS; local key files only;
-- federation allowlist add/remove UI exists, but there is no key-rotation UI
-  and no backup/restore UI (manual scripts only);
+- admin Backup UI and scripts cover accounts DB only; there is no automated
+  schedule/PITR, no web master-key rotation and no self-update control;
 - tested on WSL2 Ubuntu/Docker with `SITE_DOMAIN=localhost` and Caddy's
   internal CA; a customer Linux host, public DNS/ACME certificate and live
   customer public DNS/ACME still need an external stand; the TLS federation lab

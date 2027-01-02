@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { verify as verifyArgon2 } from 'argon2';
+import { readFileSync } from 'node:fs';
+import { hash as hashArgon2, verify as verifyArgon2, argon2id } from 'argon2';
 import type { Sql } from '../sql.js';
 import type { KeyService } from '../identity/kms.js';
 import type { IdentityService } from '../identity/service.js';
@@ -32,6 +33,8 @@ export class AdminService {
       keys: KeyService;
       identity: IdentityService;
       federation?: FederationService;
+      isBackupAvailable?: boolean;
+      federationSigningKeyId?: string;
       now?: () => Date;
     },
   ) {
@@ -279,6 +282,111 @@ export class AdminService {
       { domain: peer.domain },
     );
     return peer;
+  }
+
+  async changePassword(
+    adminId: string,
+    currentPassword: string,
+    totpCode: string,
+    newPassword: string,
+  ): Promise<void> {
+    if (newPassword.length < 12) throw new Error('admin_password_too_short');
+    const rows = await this.deps.sql.query<{
+      id: string;
+      password_hash: string;
+      totp_secret_enc: Uint8Array;
+      totp_secret_key_id: string;
+      totp_last_step: string | number | null;
+    }>(
+      `SELECT id, password_hash, totp_secret_enc, totp_secret_key_id, totp_last_step
+         FROM admin_users
+        WHERE id = $1 AND disabled_at IS NULL`,
+      [adminId],
+    );
+    const row = rows.rows[0];
+    if (row === undefined) throw new Error('invalid_admin_credentials');
+    if (!(await verifyArgon2(row.password_hash, currentPassword))) {
+      throw new Error('invalid_admin_credentials');
+    }
+    const secret = await this.deps.keys.decryptField(
+      { ciphertext: Buffer.from(row.totp_secret_enc), keyId: row.totp_secret_key_id },
+      `admin-totp:${row.id}`,
+    );
+    const lastStep = row.totp_last_step === null ? null : Number(row.totp_last_step);
+    const totp = verifyTotp(
+      totpCode,
+      secret.toString('utf8'),
+      this.now(),
+      Number.isFinite(lastStep) ? lastStep : null,
+    );
+    if (!totp.valid || totp.matchedStep === undefined) {
+      throw new Error('invalid_admin_credentials');
+    }
+    const passwordHash = await hashArgon2(newPassword, {
+      type: argon2id,
+      memoryCost: 19_456,
+      timeCost: 2,
+      parallelism: 1,
+    });
+    await this.deps.sql.query(
+      `UPDATE admin_users
+          SET password_hash = $2, totp_last_step = $3
+        WHERE id = $1`,
+      [adminId, passwordHash, totp.matchedStep],
+    );
+    await this.audit('admin.password.changed', 'success', { admin_id: adminId });
+  }
+
+  async recordOperation(
+    eventType: string,
+    metadata: Record<string, unknown>,
+    outcome = 'success',
+  ): Promise<void> {
+    await this.audit(eventType, outcome, metadata);
+  }
+
+  async systemInfo(): Promise<{
+    version: string;
+    nodeVersion: string;
+    uptimeSeconds: number;
+    databaseVersion: string;
+    migrationCount: number;
+    federationPeers: number;
+    signingKeyId: string;
+    federationSigningKeyId: string;
+    backupAvailable: boolean;
+    updateMode: string;
+  }> {
+    let version = 'unknown';
+    try {
+      const pkg = JSON.parse(
+        readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+      ) as { version?: unknown };
+      if (typeof pkg.version === 'string') version = pkg.version;
+    } catch {
+      // The running image always has package.json; keep the page useful if not.
+    }
+    const db = await this.deps.sql.query<{ version: string }>(
+      `SELECT current_setting('server_version') AS version`,
+    );
+    const migrations = await this.deps.sql.query<{ count: string | number }>(
+      `SELECT count(*) AS count FROM schema_migrations`,
+    );
+    const peers = await this.deps.sql.query<{ count: string | number }>(
+      `SELECT count(*) AS count FROM federation_peers`,
+    );
+    return {
+      version,
+      nodeVersion: process.version,
+      uptimeSeconds: Math.floor(process.uptime()),
+      databaseVersion: db.rows[0]?.version ?? 'unknown',
+      migrationCount: Number(migrations.rows[0]?.count ?? 0),
+      federationPeers: Number(peers.rows[0]?.count ?? 0),
+      signingKeyId: this.deps.keys.signingKeyId,
+      federationSigningKeyId: this.deps.federationSigningKeyId ?? 'unknown',
+      backupAvailable: this.deps.isBackupAvailable === true,
+      updateMode: 'manual-host-deploy',
+    };
   }
 
   async listAudit(): Promise<

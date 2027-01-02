@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import multipart from '@fastify/multipart';
 import type { AdminService, AdminSessionContext } from './service.js';
+import type { BackupService } from './backup.js';
 import { federationKeyFingerprints, type FederationPeer } from '../federation/service.js';
 
 const SESSION_COOKIE = 'tessera_admin';
@@ -8,6 +10,7 @@ const LOGIN_MAX_ATTEMPTS = 5;
 
 interface AdminAppDeps {
   readonly service: AdminService;
+  readonly backup?: BackupService;
   readonly secureCookies?: boolean;
 }
 
@@ -20,6 +23,10 @@ export function registerAdminRoutes(
   app: FastifyInstance,
   deps: AdminAppDeps,
 ): void {
+  void app.register(multipart, {
+    limits: { fileSize: 100 * 1024 * 1024, files: 1, fields: 8 },
+  });
+
   app.addContentTypeParser(
     'application/x-www-form-urlencoded',
     { parseAs: 'string' },
@@ -85,6 +92,7 @@ export function registerAdminRoutes(
         : { count: 0, resetAt: now + LOGIN_WINDOW_MS };
       current.count += 1;
       attempts.set(limitKey, current);
+      await deps.service.recordOperation('admin.login.failed', { username }, 'failure');
       return html(reply, 401, page('Admin sign in', loginForm('Invalid credentials.')));
     }
   });
@@ -291,6 +299,198 @@ available in this pilot build.</p>`,
     }
     return reply.code(303).header('location', '/admin/federation').send();
   });
+
+  app.get('/admin/security', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(
+      reply,
+      200,
+      page(
+        'Security',
+        `<p>Change the signed-in admin password. TOTP is verified for this change.</p>
+<form method="post" action="/admin/security">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<label>Current password <input name="current_password" type="password" autocomplete="current-password" required></label>
+<label>Current TOTP code <input name="totp" type="text" inputmode="numeric" autocomplete="one-time-code" required></label>
+<label>New password <input name="new_password" type="password" autocomplete="new-password" minlength="12" required></label>
+<button type="submit">Change password</button>
+</form>`,
+        context,
+      ),
+    );
+  });
+
+  app.post('/admin/security', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    try {
+      await deps.service.changePassword(
+        context.adminId,
+        form.get('current_password') ?? '',
+        (form.get('totp') ?? '').replace(/\s+/gu, ''),
+        form.get('new_password') ?? '',
+      );
+    } catch {
+      return html(
+        reply,
+        400,
+        page('Password not changed', '<p>Current credentials were invalid or the new password is too short.</p>', context),
+      );
+    }
+    return html(
+      reply,
+      200,
+      page('Password changed', '<p>The admin password was changed; other sessions are unaffected.</p>', context),
+    );
+  });
+
+  app.get('/admin/system', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(
+      reply,
+      200,
+      page('System', systemPage(await deps.service.systemInfo(), context), context),
+    );
+  });
+
+  app.get('/admin/backup', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    return html(reply, 200, page('Backup', backupPage(context), context));
+  });
+
+  app.get('/admin/backup/download', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    if (deps.backup === undefined) {
+      return html(reply, 503, page('Backup unavailable', '<p>The backup service is not configured on this server.</p>', context));
+    }
+    try {
+      const dump = await deps.backup.dump();
+      await deps.service.recordOperation('admin.backup.downloaded', {
+        bytes: dump.length,
+      });
+      const stamp = new Date().toISOString().replace(/[:.]/gu, '-');
+      return reply
+        .header('content-type', 'application/octet-stream')
+        .header(
+          'content-disposition',
+          `attachment; filename="tessera-accounts-${stamp}.dump"`,
+        )
+        .header('cache-control', 'no-store')
+        .code(200)
+        .send(dump);
+    } catch {
+      return html(reply, 500, page('Backup failed', '<p>The accounts backup could not be generated.</p>', context));
+    }
+  });
+
+  app.post('/admin/backup/restore', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    if (deps.backup === undefined) {
+      return html(reply, 503, page('Restore unavailable', '<p>The backup service is not configured on this server.</p>', context));
+    }
+    const fields = new Map<string, string>();
+    let dump: Buffer | undefined;
+    try {
+      for await (const part of request.parts()) {
+        if (part.type === 'file') {
+          if (part.fieldname === 'dump') {
+            dump = await part.toBuffer();
+          } else {
+            part.file.resume();
+          }
+        } else {
+          fields.set(part.fieldname, String(part.value));
+        }
+      }
+    } catch {
+      return html(reply, 400, page('Restore failed', '<p>The uploaded backup could not be read (limit 100 MiB).</p>', context));
+    }
+    if (
+      fields.get('csrf') !== context.csrfToken ||
+      fields.get('confirm') !== 'RESTORE_ACCOUNTS' ||
+      dump === undefined
+    ) {
+      return html(reply, 400, page('Restore failed', '<p>Invalid CSRF/confirmation or missing backup file.</p>', context));
+    }
+    try {
+      await deps.backup.restore(dump);
+      await deps.service.recordOperation('admin.backup.restored', {
+        bytes: dump.length,
+      });
+      return html(
+        reply,
+        200,
+        page(
+          'Accounts restored',
+          '<p>The accounts database backup was restored. Existing admin sessions may need to sign in again.</p>',
+          context,
+        ),
+      );
+    } catch {
+      return html(
+        reply,
+        400,
+        page(
+          'Restore failed',
+          '<p>The backup was rejected or the restore transaction failed. The database was not partially restored (single-transaction restore).</p>',
+          context,
+        ),
+      );
+    }
+  });
+}
+
+function systemPage(
+  info: {
+    version: string;
+    nodeVersion: string;
+    uptimeSeconds: number;
+    databaseVersion: string;
+    migrationCount: number;
+    federationPeers: number;
+    signingKeyId: string;
+    federationSigningKeyId: string;
+    backupAvailable: boolean;
+    updateMode: string;
+  },
+  context: AdminSessionContext,
+): string {
+  return `<table><tbody>
+<tr><th>Application version</th><td><code>${escapeHtml(info.version)}</code></td></tr>
+<tr><th>Node.js</th><td><code>${escapeHtml(info.nodeVersion)}</code></td></tr>
+<tr><th>Uptime</th><td>${info.uptimeSeconds}s</td></tr>
+<tr><th>PostgreSQL</th><td><code>${escapeHtml(info.databaseVersion)}</code></td></tr>
+<tr><th>Applied account migrations</th><td>${info.migrationCount}</td></tr>
+<tr><th>Federation peers</th><td>${info.federationPeers}</td></tr>
+<tr><th>JWT signing key ID</th><td><code>${escapeHtml(info.signingKeyId)}</code></td></tr>
+<tr><th>Federation signing key ID</th><td><code>${escapeHtml(info.federationSigningKeyId)}</code></td></tr>
+<tr><th>Accounts backup</th><td>${info.backupAvailable ? 'available' : 'unavailable'}</td></tr>
+<tr><th>Update mode</th><td><code>${escapeHtml(info.updateMode)}</code> — updates are applied by the host operator; there is no self-update endpoint.</td></tr>
+</tbody></table>
+<p>Health: the process is serving this page, auth/relay Docker healthchecks cover their probes, and the database query above succeeded.</p>`;
+}
+
+function backupPage(context: AdminSessionContext): string {
+  return `<p><strong>Accounts database only.</strong> The relay database is intentionally not backed up: its envelopes are disposable and must not be restored.</p>
+<p>Download the accounts dump and store it offline with the local KMS files. A backup without the matching KMS files cannot decrypt account fields.</p>
+<p><a href="/admin/backup/download">Download accounts backup</a></p>
+<h2>Restore</h2>
+<p>Restoring replaces the accounts database inside a single transaction. Download a fresh backup first. This action is destructive and is recorded in the audit log.</p>
+<form method="post" action="/admin/backup/restore" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<label>Confirmation phrase <input type="text" name="confirm" required placeholder="RESTORE_ACCOUNTS"></label>
+<label>Backup file <input type="file" name="dump" accept=".dump,application/octet-stream" required></label>
+<button type="submit">Restore accounts</button>
+</form>`;
 }
 
 function formBody(request: FastifyRequest): URLSearchParams {
@@ -344,6 +544,9 @@ function nav(context: AdminSessionContext): string {
 <a href="/admin/invites">Invitations</a>
 <a href="/admin/users">Users</a>
 <a href="/admin/federation">Federation</a>
+<a href="/admin/system">System</a>
+<a href="/admin/backup">Backup</a>
+<a href="/admin/security">Security</a>
 <a href="/admin/audit">Audit</a>
 <form method="post" action="/admin/logout" style="display:inline">
 <input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">

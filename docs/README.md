@@ -31,6 +31,7 @@
 | [federation-architecture.md](federation-architecture.md) | Cross-org федерация: адреса, discovery, server keys, envelope forwarding, allowlist |
 | [Docker Compose deployment](../deploy/onprem/README.md) | Single-node pilot: auth, relay, PostgreSQL 18, Caddy/TLS, admin UI; run-tested on WSL2 Ubuntu with localhost/internal CA, not yet on a customer Linux host/public ACME |
 | [Federation lab](../deploy/federation-lab/README.md) | Два on-prem сервера (`a/b.tessera.test`) с раздельными auth/relay/PostgreSQL, TLS lab CA, signed federation, key rotation и block/unblock |
+| [On-prem operations runbook](runbooks/onprem-operations.md) | Backup/restore, admin lockout recovery, signing-key rotation, health/version, update procedure и limits |
 
 > Evidence-файлы в `evidence/` — point-in-time записи. Актуальный статус CI:
 > [2027-01-01-ci-green.md](evidence/2027-01-01-ci-green.md) (все jobs зелёные,

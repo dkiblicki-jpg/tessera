@@ -198,10 +198,14 @@ lab на self-signed CA ([deploy/federation-lab](../deploy/federation-lab/README
 
 ### 4.3 Администрирование
 
-Статус: добавлен минимальный web admin UI на `/admin` (password + TOTP,
-Argon2id, session cookie + CSRF, bootstrap через `pnpm admin:create`).
-Пока есть dashboard, invites, users/devices, federation discovery allowlist,
-audit; backup/restore и key rotation UI ещё не сделаны.
+Статус: web admin UI на `/admin` (password + TOTP, Argon2id, session cookie +
+CSRF, bootstrap через `pnpm admin:create`, lockout recovery через
+`pnpm admin:reset`). Есть dashboard, invites, users/devices, federation
+discovery/allowlist/re-discovery/fingerprints/block, system/health/version,
+accounts backup download/restore, self-service password change и audit.
+Signing-key rotation выполняется host CLI `onprem:rotate-signing` с restart;
+полная ротация master/field/HMAC ключа с re-encryption данных пока не
+автоматизирована.
 
 Нужны новые возможности:
 
@@ -314,7 +318,8 @@ Self-hosted меняет trust boundary:
    live two-server federation lab уже проверены).
 2. Android Key Attestation на физическом устройстве и ротация pinned Google
    roots/revocation.
-3. Admin backup/restore, key rotation, health/update и password recovery UI.
+3. Полная master/field/HMAC rotation с re-encryption или переход на HSM;
+   signing-key rotation уже есть через host CLI.
 4. Android signed APK/MDM/Play/TestFlight внешние доступы; iOS distribution.
 5. Crypto/pentest review, privacy/legal/AGPL sign-off, load/DR/beta operations.
 6. Собрать single-node pilot и проверить на тестовых организациях.

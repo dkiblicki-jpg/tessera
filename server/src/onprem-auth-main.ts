@@ -11,6 +11,7 @@ import { HttpRelayEnqueuer } from './identity/relay-enqueuer.js';
 import { DisabledSmsSender } from './identity/sms.js';
 import { loadLocalKmsFromFiles } from './identity/local-kms-file.js';
 import { AdminService } from './admin/service.js';
+import { BackupService } from './admin/backup.js';
 import { registerAdminRoutes } from './admin/http.js';
 import { FederationService } from './federation/service.js';
 import { registerFederationRoutes } from './federation/http.js';
@@ -256,13 +257,16 @@ async function main(): Promise<void> {
     identity: service,
     relayEnqueuer,
   });
+  const backup = new BackupService(config.databaseUrl);
   const admin = new AdminService({
     sql,
     keys,
     identity: service,
     federation,
+    isBackupAvailable: true,
+    federationSigningKeyId: federationKeys.signingKeyId,
   });
-  registerAdminRoutes(app, { service: admin });
+  registerAdminRoutes(app, { service: admin, backup });
   app.log.warn(
     { event: 'onprem_pilot_mode' },
     'SMS is disabled; Android Key Attestation and invite-only onboarding are enabled',
