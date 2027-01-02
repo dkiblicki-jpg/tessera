@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AdminService, AdminSessionContext } from './service.js';
-import type { FederationPeer } from '../federation/service.js';
+import { federationKeyFingerprints, type FederationPeer } from '../federation/service.js';
 
 const SESSION_COOKIE = 'tessera_admin';
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -241,6 +241,56 @@ available in this pilot build.</p>`,
     }
     return reply.code(303).header('location', '/admin/federation').send();
   });
+
+  app.post('/admin/federation/rediscover', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    try {
+      const peer = await deps.service.rediscoverFederationPeer(form.get('domain') ?? '');
+      return html(
+        reply,
+        200,
+        page(
+          'Federation peer re-discovered',
+          `<p>Refreshed endpoint and federation keys for <code>${escapeHtml(peer.domain)}</code>.</p>
+<p>Keys: ${escapeHtml(federationKeyFingerprints(peer.server_keys).join('; '))}</p>
+<p><a href="/admin/federation">Back to federation</a></p>`,
+          context,
+        ),
+      );
+    } catch {
+      return html(
+        reply,
+        400,
+        page(
+          'Federation re-discovery failed',
+          '<p>The existing peer metadata could not be refreshed. The previous key set was left in place.</p>',
+          context,
+        ),
+      );
+    }
+  });
+
+  app.post('/admin/federation/status', async (request, reply) => {
+    const context = await requireSession(request, reply);
+    if (context === undefined) return;
+    const form = formBody(request);
+    if (form.get('csrf') !== context.csrfToken) {
+      return html(reply, 400, page('Bad request', '<p>Invalid CSRF token.</p>', context));
+    }
+    const domain = form.get('domain') ?? '';
+    const allowed = form.get('action') === 'allow';
+    try {
+      await deps.service.setFederationPeerAllowed(domain, allowed);
+    } catch {
+      return html(reply, 400, page('Federation peer not updated', '<p>Invalid peer.</p>', context));
+    }
+    return reply.code(303).header('location', '/admin/federation').send();
+  });
 }
 
 function formBody(request: FastifyRequest): URLSearchParams {
@@ -350,14 +400,28 @@ function federationPage(
 ): string {
   const rows = peers
     .map((peer) => {
-      const kids = peer.server_keys.keys
-        .map((key) => (typeof key.kid === 'string' ? key.kid : '?'))
-        .join(', ');
-      return `<tr><td>${escapeHtml(peer.domain)}</td><td>${escapeHtml(peer.endpoint)}</td><td>${escapeHtml(
-        kids,
-      )}</td><td>${peer.allowed ? 'allowed' : 'blocked'}</td><td>${escapeHtml(
-        formatDate(peer.discovered_at),
-      )}</td><td><form method="post" action="/admin/federation/remove" style="margin:0">
+      const fingerprints = federationKeyFingerprints(peer.server_keys).join('; ');
+      const lastSeen =
+        peer.last_seen_at === null || peer.last_seen_at === undefined
+          ? 'never'
+          : formatDate(peer.last_seen_at);
+      const status = peer.allowed ? 'allowed' : 'blocked';
+      const statusAction = peer.allowed ? 'block' : 'allow';
+      return `<tr><td>${escapeHtml(peer.domain)}</td><td>${escapeHtml(peer.endpoint)}</td><td><code>${escapeHtml(
+        fingerprints,
+      )}</code></td><td>${status}</td><td>${escapeHtml(lastSeen)}</td><td>${escapeHtml(
+        peer.last_error ?? '—',
+      )}</td><td>${escapeHtml(formatDate(peer.discovered_at))}</td><td>
+<form method="post" action="/admin/federation/rediscover" style="margin:0">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<input type="hidden" name="domain" value="${escapeHtml(peer.domain)}">
+<button type="submit">Re-discover keys</button></form>
+<form method="post" action="/admin/federation/status" style="margin:0">
+<input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
+<input type="hidden" name="domain" value="${escapeHtml(peer.domain)}">
+<input type="hidden" name="action" value="${statusAction}">
+<button type="submit">${peer.allowed ? 'Block' : 'Allow'}</button></form>
+<form method="post" action="/admin/federation/remove" style="margin:0">
 <input type="hidden" name="csrf" value="${escapeHtml(context.csrfToken)}">
 <input type="hidden" name="domain" value="${escapeHtml(peer.domain)}">
 <button type="submit">Remove</button></form></td></tr>`;
@@ -368,9 +432,9 @@ function federationPage(
 <label>Peer domain <input name="domain" type="text" placeholder="partner.example.org" required></label>
 <button type="submit">Discover and allow</button>
 </form>
-<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Signed address resolution, remote prekey lookup, device-facing remote send and server-to-server envelope delivery are available. Android remote contacts, attachments, receipts and safety-number verification are implemented and covered by the two-transport core test; live TLS two-server validation is still pending.</p>
-<table><thead><tr><th>Domain</th><th>Endpoint</th><th>Server key IDs</th><th>Status</th><th>Discovered</th><th></th></tr></thead>
-<tbody>${rows || '<tr><td colspan="6">No federation peers yet.</td></tr>'}</tbody></table>`;
+<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Signed address resolution, remote prekey lookup, device-facing remote send and server-to-server envelope delivery are available. Android remote contacts, attachments, receipts and safety-number verification are implemented and covered by the two-transport core test. Key IDs are shown as kids with a SHA-256 fingerprint over the public EC key material; compare fingerprints out of band before allowing a peer.</p>
+<table><thead><tr><th>Domain</th><th>Endpoint</th><th>Server keys (kid: fingerprint)</th><th>Status</th><th>Last seen</th><th>Last error</th><th>Discovered</th><th>Actions</th></tr></thead>
+<tbody>${rows || '<tr><td colspan="8">No federation peers yet.</td></tr>'}</tbody></table>`;
 }
 
 function usersPage(

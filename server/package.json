@@ -19,6 +19,8 @@
     "migrate": "tsx scripts/migrate.ts",
     "invite:create": "tsx scripts/create-invite.ts",
     "admin:create": "tsx scripts/create-admin.ts",
+    "federation:resolve": "tsx scripts/federation-resolve.ts",
+    "federation:peer": "tsx scripts/federation-peer.ts",
     "lint": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

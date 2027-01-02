@@ -11,12 +11,21 @@ ChatTransport remote path реализован для текста/receipts и a
 (sender address в EnvelopeFrame, remote identity на receive); remote-contact
 storage/UI добавлены, remote receive, receipts и safety-number проверены
 two-transport тестом.
-In-process two-server integration test (prekeys + envelope) проходит; live
-networked two-server test с TLS/доменами ещё не реализован. On-prem использует
-отдельный federation signing key (`federation-signing.pem`); hosted AWS
-entrypoint использует `KMS_FEDERATION_SIGNING_KEY_ID` (или fallback на
-`KMS_SIGNING_KEY_ID`). Peer-signed federation responses реализованы: responder
-подписывает тело/request JTI, requester проверяет подпись по peer JWKS.
+In-process two-server integration test (prekeys + envelope) проходит. Live
+two-server test на двух настоящих auth/relay-приложениях с раздельными
+PostgreSQL 18, TLS-сертификатами lab CA и реальными подписанными
+запросами/ответами проверен в [deploy/federation-lab](../deploy/federation-lab/README.md):
+discovery, allowlist, signed resolve, block/unblock, per-peer rate limit,
+re-discovery после ротации federation key. Публичный customer DNS/ACME и
+полный message/attachment E2E на реальных устройствах ещё не проверены.
+On-prem использует отдельный federation signing key (`federation-signing.pem`);
+hosted AWS entrypoint использует `KMS_FEDERATION_SIGNING_KEY_ID` (или fallback
+на `KMS_SIGNING_KEY_ID`); provisioning отдельного AWS KMS key/IAM вне репозитория.
+Peer-signed federation responses реализованы: responder подписывает
+тело/request JTI, requester проверяет подпись по peer JWKS.
+Per-peer rate limit (`FEDERATION_RATE_LIMIT_PER_MINUTE`, default 120/min)
+сохраняет счётчики в `rate_limits`; admin UI показывает key fingerprints,
+last_seen/last_error и умеет re-discover/block/allow.
 Каждая организация держит свой сервер; пользователи разных организаций должны
 переписываться. Глобального сервера/каталога/relay нет.
 
@@ -57,7 +66,8 @@ alice@messenger.example.org
 
 Статус 2027-01-01: `accounts.localpart` и invite localpart добавлены;
 адрес — `localpart@<org-domain>`, localpart уникален в организации.
-Remote-contact model/address resolution API ещё не реализованы.
+Remote-contact model/address resolution API реализованы; Android хранит
+remote address и вычисляет Signal safety number по qualified-адресам.
 
 ## 3. Discovery
 

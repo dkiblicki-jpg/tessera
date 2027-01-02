@@ -55,7 +55,9 @@ function internalUrl(name: string, value: string): string {
     !(
       url.protocol === 'http:' &&
       (url.hostname === 'auth' ||
+        url.hostname.startsWith('auth-') ||
         url.hostname === 'relay' ||
+        url.hostname.startsWith('relay-') ||
         url.hostname === 'localhost' ||
         url.hostname === '127.0.0.1')
     )

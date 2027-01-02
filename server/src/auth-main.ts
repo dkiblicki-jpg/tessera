@@ -286,6 +286,9 @@ async function main(): Promise<void> {
     sql,
     keys: federationKeys,
     ownDomain: identityConfig.rpId,
+    rateLimitPerMinute: Number(
+      process.env.FEDERATION_RATE_LIMIT_PER_MINUTE ?? '120',
+    ),
   });
   const app = buildAuthApp({
     service,

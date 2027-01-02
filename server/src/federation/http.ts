@@ -65,8 +65,15 @@ export function registerFederationRoutes(
       return reply.code(200).send(address);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
+      await deps.federation.noteIncomingFailure(
+        request.headers.authorization,
+        message,
+      );
       if (message === 'address_not_found') {
         return reply.code(404).send({ error: 'address_not_found' });
+      }
+      if (message === 'rate_limited') {
+        return reply.code(429).send({ error: 'rate_limited' });
       }
       if (
         message.startsWith('federation_auth_') ||
@@ -108,8 +115,15 @@ export function registerFederationRoutes(
       return reply.code(200).send(bundles);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
+      await deps.federation.noteIncomingFailure(
+        request.headers.authorization,
+        message,
+      );
       if (message === 'prekey_bundle_not_found') {
         return reply.code(404).send({ error: 'prekey_bundle_not_found' });
+      }
+      if (message === 'rate_limited') {
+        return reply.code(429).send({ error: 'rate_limited' });
       }
       if (
         message.startsWith('federation_auth_') ||
@@ -154,8 +168,15 @@ export function registerFederationRoutes(
       return reply.code(200).send(identity);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
+      await deps.federation.noteIncomingFailure(
+        request.headers.authorization,
+        message,
+      );
       if (message === 'device_identity_not_found') {
         return reply.code(404).send({ error: 'device_identity_not_found' });
+      }
+      if (message === 'rate_limited') {
+        return reply.code(429).send({ error: 'rate_limited' });
       }
       if (
         message.startsWith('federation_auth_') ||
@@ -223,6 +244,10 @@ export function registerFederationRoutes(
       return reply.code(result.status).send(responseBody);
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
+      await deps.federation.noteIncomingFailure(
+        request.headers.authorization,
+        message,
+      );
       if (
         message.startsWith('federation_auth_') ||
         message === 'federation_replay' ||
@@ -233,6 +258,9 @@ export function registerFederationRoutes(
       }
       if (message === 'federation_peer_not_allowed') {
         return reply.code(403).send({ error: 'federation_not_allowed' });
+      }
+      if (message === 'rate_limited') {
+        return reply.code(429).send({ error: 'rate_limited' });
       }
       if (message.startsWith('relay_enqueue_http_4')) {
         return reply.code(400).send({ error: 'invalid_request' });

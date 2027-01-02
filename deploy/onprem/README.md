@@ -168,13 +168,16 @@ flow. Do not put invite codes in logs, chat, or tickets.
 - Android Key Attestation requires a real device and network access to Google's
   attestation revocation service; emulators will not produce hardware-backed
   attestation;
-- federation is allowlist-only; live two-server TLS validation is still pending;
+- federation is allowlist-only; live two-server TLS and key-rotation validation
+  are in [deploy/federation-lab](../federation-lab/README.md), not on a customer
+  public DNS/ACME stand;
 - no HSM/customer KMS; local key files only;
 - federation allowlist add/remove UI exists, but there is no key-rotation UI
   and no backup/restore UI (manual scripts only);
 - tested on WSL2 Ubuntu/Docker with `SITE_DOMAIN=localhost` and Caddy's
   internal CA; a customer Linux host, public DNS/ACME certificate and live
-  two-server federation still need an external stand.
+  customer public DNS/ACME still need an external stand; the TLS federation lab
+validates two-server federation with a self-signed CA.
 
 ## 8. Local WSL2 verification — 2027-01-02
 
@@ -198,6 +201,7 @@ Fixes found by this run and now committed: PostgreSQL 18 data mount moved to
 Docker service hostnames; Caddy blocks `/internal/*`; KMS host directory is
 configurable.
 
-Not verified: a customer Linux host/public DNS/ACME certificate, live two-server
-federation over TLS, Android client against this stack, and hardware-backed
-Key Attestation on a physical device.
+Not verified: a customer Linux host/public DNS/ACME certificate, Android client
+against this stack, and hardware-backed Key Attestation on a physical device.
+Live two-server federation over TLS is verified separately in
+[deploy/federation-lab](../federation-lab/README.md) with a lab CA.

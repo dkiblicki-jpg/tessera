@@ -7,6 +7,7 @@ import {
 } from 'jose';
 import { z } from 'zod';
 import type { KeyService } from '../identity/kms.js';
+import { RateLimiter } from '../identity/rate-limit.js';
 import { sha256 } from '../identity/util.js';
 import type { Sql } from '../sql.js';
 
@@ -25,6 +26,8 @@ export interface FederationPeer extends Record<string, unknown> {
   readonly allowed: boolean;
   readonly discovered_at: Date | string;
   readonly created_at: Date | string;
+  readonly last_seen_at?: Date | string | null;
+  readonly last_error?: string | null;
 }
 
 export interface ResolvedAddress {
@@ -87,10 +90,26 @@ export class FederationService {
       keys?: KeyService;
       ownDomain?: string;
       now?: () => Date;
+      rateLimitPerMinute?: number;
     },
   ) {
     this.now = deps.now ?? (() => new Date());
+    const rateLimitPerMinute = deps.rateLimitPerMinute ?? 120;
+    if (
+      !Number.isInteger(rateLimitPerMinute) ||
+      rateLimitPerMinute < 1 ||
+      rateLimitPerMinute > 10_000
+    ) {
+      throw new Error('federation_rate_limit_invalid');
+    }
+    this.rateLimitPerMinute = rateLimitPerMinute;
+    if (deps.keys !== undefined) {
+      this.limiter = new RateLimiter(deps.sql, deps.keys);
+    }
   }
+
+  private readonly rateLimitPerMinute: number;
+  private readonly limiter?: RateLimiter;
 
   async discover(domainInput: string): Promise<FederationMetadata> {
     const domain = normalizeDomain(domainInput);
@@ -134,21 +153,23 @@ export class FederationService {
              allowed = true,
              discovered_at = now(),
              updated_at = now()
-       RETURNING domain, endpoint, server_keys, allowed, discovered_at, created_at`,
+       RETURNING domain, endpoint, server_keys, allowed, discovered_at, created_at,
+                 last_seen_at, last_error`,
       [domain, metadata.endpoint, JSON.stringify(metadata.server_keys)],
     );
     const peer = rows.rows[0];
     if (peer === undefined) throw new Error('federation_peer_store_failed');
-    return peer;
+    return normalizePeer(peer);
   }
 
   async listPeers(): Promise<FederationPeer[]> {
     const rows = await this.deps.sql.query<FederationPeer>(
-      `SELECT domain, endpoint, server_keys, allowed, discovered_at, created_at
+      `SELECT domain, endpoint, server_keys, allowed, discovered_at, created_at,
+              last_seen_at, last_error
          FROM federation_peers
         ORDER BY domain`,
     );
-    return rows.rows;
+    return rows.rows.map(normalizePeer);
   }
 
   async removePeer(domainInput: string): Promise<void> {
@@ -157,6 +178,59 @@ export class FederationService {
       'DELETE FROM federation_peers WHERE domain = $1',
       [domain],
     );
+  }
+
+  /**
+   * Fetch fresh metadata for an existing peer and replace its endpoint/key set
+   * without changing the allow/block state. This is the key-rotation path.
+   */
+  async rediscoverPeer(domainInput: string): Promise<FederationPeer> {
+    const domain = normalizeDomain(domainInput);
+    let metadata: FederationMetadata;
+    try {
+      metadata = await this.discover(domain);
+    } catch (error) {
+      await this.deps.sql.query(
+        `UPDATE federation_peers
+            SET last_error = $2, updated_at = now()
+          WHERE domain = $1`,
+        [
+          domain,
+          error instanceof Error ? error.message.slice(0, 200) : 'federation_discovery_failed',
+        ],
+      );
+      throw error;
+    }
+    const rows = await this.deps.sql.query<FederationPeer>(
+      `UPDATE federation_peers
+          SET endpoint = $2,
+              server_keys = $3::jsonb,
+              discovered_at = now(),
+              updated_at = now(),
+              last_error = NULL
+        WHERE domain = $1
+        RETURNING domain, endpoint, server_keys, allowed, discovered_at, created_at,
+                  last_seen_at, last_error`,
+      [domain, metadata.endpoint, JSON.stringify(metadata.server_keys)],
+    );
+    const peer = rows.rows[0];
+    if (peer === undefined) throw new Error('federation_peer_not_found');
+    return normalizePeer(peer);
+  }
+
+  async setPeerAllowed(domainInput: string, allowed: boolean): Promise<FederationPeer> {
+    const domain = normalizeDomain(domainInput);
+    const rows = await this.deps.sql.query<FederationPeer>(
+      `UPDATE federation_peers
+          SET allowed = $2, updated_at = now()
+        WHERE domain = $1
+        RETURNING domain, endpoint, server_keys, allowed, discovered_at, created_at,
+                  last_seen_at, last_error`,
+      [domain, allowed],
+    );
+    const peer = rows.rows[0];
+    if (peer === undefined) throw new Error('federation_peer_not_found');
+    return normalizePeer(peer);
   }
 
   /**
@@ -193,7 +267,7 @@ export class FederationService {
     }
     if (!response.ok) throw new Error('federation_resolve_failed');
     const raw = (await response.json()) as Partial<ResolvedAddress>;
-    await this.verifyResponse(
+    await this.verifyPeerResponse(
       peerDomain,
       response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
       signed.jti,
@@ -211,6 +285,7 @@ export class FederationService {
     ) {
       throw new Error('federation_resolve_invalid');
     }
+    await this.notePeerSuccess(peerDomain);
     return raw as ResolvedAddress;
   }
 
@@ -259,7 +334,7 @@ export class FederationService {
       account_id?: unknown;
       devices?: unknown;
     };
-    await this.verifyResponse(
+    await this.verifyPeerResponse(
       peerDomain,
       response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
       signed.jti,
@@ -290,6 +365,7 @@ export class FederationService {
     ) {
       throw new Error('federation_prekeys_invalid');
     }
+    await this.notePeerSuccess(peerDomain);
     return raw as {
       address: string;
       domain: string;
@@ -348,7 +424,7 @@ export class FederationService {
       signal_device_id: number;
       identity_key: string;
     }>;
-    await this.verifyResponse(
+    await this.verifyPeerResponse(
       peerDomain,
       response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
       signed.jti,
@@ -364,6 +440,7 @@ export class FederationService {
     ) {
       throw new Error('federation_identity_invalid');
     }
+    await this.notePeerSuccess(peerDomain);
     return raw as {
       account_id: string;
       device_uuid: string;
@@ -421,7 +498,7 @@ export class FederationService {
       created_at?: unknown;
       expires_at?: unknown;
     };
-    await this.verifyResponse(
+    await this.verifyPeerResponse(
       peerDomain,
       response.headers.get(FEDERATION_RESPONSE_HEADER) ?? undefined,
       signed.jti,
@@ -435,6 +512,7 @@ export class FederationService {
     ) {
       throw new Error('federation_envelope_invalid');
     }
+    await this.notePeerSuccess(peerDomain);
     return {
       envelope_id: raw.envelope_id,
       created_at: raw.created_at,
@@ -539,6 +617,16 @@ export class FederationService {
     }
     const sender = normalizeDomain(unverified.iss);
     const peer = await this.getAllowedPeer(sender);
+    const now = this.now();
+    if (this.limiter !== undefined) {
+      await this.limiter.consume(
+        'federation-inbound',
+        sender,
+        this.rateLimitPerMinute,
+        60,
+        now,
+      );
+    }
     let claims: z.infer<typeof FederationClaimsSchema>;
     try {
       const verified = await jwtVerify(
@@ -568,7 +656,6 @@ export class FederationService {
     if (claims.body_sha256 !== bodyHash) {
       throw new Error('federation_body_mismatch');
     }
-    const now = this.now();
     if (claims.exp * 1000 <= now.getTime()) throw new Error('federation_auth_expired');
     const replay = await this.deps.sql.query(
       `INSERT INTO federation_replays (jti_hash, expires_at)
@@ -578,19 +665,83 @@ export class FederationService {
       [sha256(claims.jti), new Date(claims.exp * 1000)],
     );
     if (replay.rows.length === 0) throw new Error('federation_replay');
+    await this.notePeerSuccess(sender);
     return { sender, jti: claims.jti };
+  }
+
+  private async verifyPeerResponse(
+    peerDomain: string,
+    token: string | undefined,
+    requestJti: string,
+    path: string,
+    body: unknown,
+  ): Promise<void> {
+    try {
+      await this.verifyResponse(peerDomain, token, requestJti, path, body);
+    } catch (error) {
+      await this.notePeerError(
+        peerDomain,
+        error instanceof Error ? error.message : 'federation_response_invalid',
+      );
+      throw error;
+    }
+  }
+
+  private async notePeerError(domain: string, message: string): Promise<void> {
+    await this.deps.sql.query(
+      `UPDATE federation_peers
+          SET last_error = $2, updated_at = now()
+        WHERE domain = $1`,
+      [domain, message.slice(0, 200)],
+    );
+  }
+
+  private async notePeerSuccess(domain: string): Promise<void> {
+    await this.deps.sql.query(
+      `UPDATE federation_peers
+          SET last_seen_at = now(), last_error = NULL
+        WHERE domain = $1`,
+      [domain],
+    );
+  }
+
+  /**
+   * Persist the last failure for the peer named in the (unverified) token issuer
+   * so operators can see signature/replay/expiry/rate-limit failures in the
+   * admin UI. This never trusts the token for anything else.
+   */
+  async noteIncomingFailure(
+    authorization: string | undefined,
+    message: string,
+  ): Promise<void> {
+    const match = /^Federation ([A-Za-z0-9._~+/=-]+)$/u.exec(authorization ?? '');
+    if (match?.[1] === undefined) return;
+    try {
+      const unverified = decodeJwt(match[1]) as { iss?: unknown };
+      if (typeof unverified.iss !== 'string') return;
+      const domain = normalizeDomain(unverified.iss);
+      await this.deps.sql.query(
+        `UPDATE federation_peers
+            SET last_error = $2, updated_at = now()
+          WHERE domain = $1`,
+        [domain, message.slice(0, 200)],
+      );
+    } catch {
+      // A malformed token has no peer to attribute the failure to.
+    }
   }
 
   private async getAllowedPeer(domain: string): Promise<FederationPeer> {
     const rows = await this.deps.sql.query<FederationPeer>(
-      `SELECT domain, endpoint, server_keys, allowed, discovered_at, created_at
+      `SELECT domain, endpoint, server_keys, allowed, discovered_at, created_at,
+              last_seen_at, last_error
          FROM federation_peers
         WHERE domain = $1 AND allowed = true`,
       [domain],
     );
     const peer = rows.rows[0];
     if (peer === undefined) throw new Error('federation_peer_not_allowed');
-    return peer;
+    return normalizePeer(peer);
   }
 
   private async signRequest(
@@ -640,6 +791,30 @@ export function federationMetadata(
   };
 }
 
+/**
+ * Stable, operator-comparable fingerprints for a peer's federation signing
+ * keys. `kid` is included in the display but not in the fingerprint itself.
+ */
+export function federationKeyFingerprints(
+  serverKeys: { readonly keys: readonly Record<string, unknown>[] },
+): string[] {
+  return serverKeys.keys.map((key) => {
+    const kid = typeof key.kid === 'string' ? key.kid : '?';
+    const material = JSON.stringify([
+      key.kty ?? null,
+      key.crv ?? null,
+      key.x ?? null,
+      key.y ?? null,
+    ]);
+    const hex = sha256(Buffer.from(material, 'utf8'))
+      .toString('hex')
+      .toUpperCase()
+      .match(/../gu)!
+      .join(':');
+    return `${kid}: ${hex}`;
+  });
+}
+
 export function parseFederatedAddress(input: string): {
   localpart: string;
   domain: string;
@@ -652,6 +827,28 @@ export function parseFederatedAddress(input: string): {
   return {
     localpart: normalizeLocalpart(address.slice(0, at)),
     domain: normalizeDomain(address.slice(at + 1)),
+  };
+}
+
+function normalizePeer(peer: FederationPeer): FederationPeer {
+  const raw = peer.server_keys as unknown;
+  if (typeof raw !== 'string') return peer;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('federation_peer_keys_invalid');
+  }
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !Array.isArray((parsed as { keys?: unknown }).keys)
+  ) {
+    throw new Error('federation_peer_keys_invalid');
+  }
+  return {
+    ...peer,
+    server_keys: parsed as { readonly keys: readonly Record<string, unknown>[] },
   };
 }
 

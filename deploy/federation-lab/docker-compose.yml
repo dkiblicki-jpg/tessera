@@ -1,0 +1,261 @@
+name: tessera-federation-lab
+
+services:
+  postgres-a:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: tessera_accounts
+      POSTGRES_USER: tessera
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-a-data:/var/lib/postgresql
+      - ./init/relay-db.sql:/docker-entrypoint-initdb.d/001-relay.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera -d tessera_accounts"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  postgres-b:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: tessera_accounts
+      POSTGRES_USER: tessera
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-b-data:/var/lib/postgresql
+      - ./init/relay-db.sql:/docker-entrypoint-initdb.d/001-relay.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera -d tessera_accounts"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  migrate-a-accounts:
+    build: ../../server
+    command: ["pnpm", "migrate"]
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-a:5432/tessera_accounts
+      MIGRATIONS_SET: accounts
+    depends_on:
+      postgres-a:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-a-relay:
+    build: ../../server
+    command: ["pnpm", "migrate"]
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-a:5432/tessera_relay
+      MIGRATIONS_SET: relay
+    depends_on:
+      postgres-a:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-b-accounts:
+    build: ../../server
+    command: ["pnpm", "migrate"]
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-b:5432/tessera_accounts
+      MIGRATIONS_SET: accounts
+    depends_on:
+      postgres-b:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-b-relay:
+    build: ../../server
+    command: ["pnpm", "migrate"]
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-b:5432/tessera_relay
+      MIGRATIONS_SET: relay
+    depends_on:
+      postgres-b:
+        condition: service_healthy
+    restart: "no"
+
+  auth-a:
+    build: ../../server
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-a:5432/tessera_accounts
+      AUTH_RP_ID: ${A_DOMAIN}
+      AUTH_RP_NAME: Tessera Lab A
+      AUTH_EXPECTED_ORIGIN: https://${A_DOMAIN}
+      AUTH_PUBLIC_ORIGIN: https://${A_DOMAIN}
+      AUTH_ISSUER: https://${A_DOMAIN}
+      AUTH_AUDIENCE: tessera-api
+      AUTH_ADDITIONAL_ORIGINS: ""
+      ANDROID_ASSETLINKS_SHA256: ${ANDROID_ASSETLINKS_SHA256}
+      ANDROID_KEY_ATTESTATION_ROOTS_FILE: /app/certs/android-key-attestation-roots/google-attestation-roots.json
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN_A}
+      RELAY_INTERNAL_DRAIN_URL: http://relay-a:8080/internal/relay/drain
+      RELAY_INTERNAL_ENQUEUE_URL: http://relay-a:8080/internal/relay/envelopes
+      LOCAL_KMS_MASTER_KEY_FILE: /var/lib/tessera/local-kms/master.key
+      LOCAL_KMS_JWT_PRIVATE_KEY_FILE: /var/lib/tessera/local-kms/jwt-signing.pem
+      LOCAL_KMS_FEDERATION_PRIVATE_KEY_FILE: /var/lib/tessera/local-kms/federation-signing.pem
+      LOCAL_KMS_FIELD_KEY_ID: local-field-1
+      LOCAL_KMS_HMAC_KEY_ID: local-hmac-1
+      LOCAL_KMS_SIGNING_KEY_ID: local-jwt-1
+      LOCAL_KMS_FEDERATION_SIGNING_KEY_ID: local-federation-1
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: 8081
+      FEDERATION_RATE_LIMIT_PER_MINUTE: ${FEDERATION_RATE_LIMIT_PER_MINUTE:-120}
+    command: ["node", "dist/onprem-auth-main.js"]
+    volumes:
+      - ${KMS_A_DIR}:/var/lib/tessera/local-kms:ro
+      - ./certs:/certs:ro
+      - ./checks:/checks:ro
+    depends_on:
+      postgres-a:
+        condition: service_healthy
+      migrate-a-accounts:
+        condition: service_completed_successfully
+      relay-a:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  relay-a:
+    build: ../../server
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-a:5432/tessera_relay
+      AUTH_JWKS_URL: http://auth-a:8081/.well-known/jwks.json
+      AUTH_DEVICE_STATUS_URL: http://auth-a:8081/internal/auth/device-status
+      AUTH_ISSUER: https://${A_DOMAIN}
+      AUTH_AUDIENCE: tessera-api
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN_A}
+      PUBLIC_ORIGIN: https://${A_DOMAIN}
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: 8080
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+    command: ["node", "dist/main.js"]
+    volumes:
+      - ./certs:/certs:ro
+    depends_on:
+      postgres-a:
+        condition: service_healthy
+      migrate-a-relay:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  auth-b:
+    build: ../../server
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-b:5432/tessera_accounts
+      AUTH_RP_ID: ${B_DOMAIN}
+      AUTH_RP_NAME: Tessera Lab B
+      AUTH_EXPECTED_ORIGIN: https://${B_DOMAIN}
+      AUTH_PUBLIC_ORIGIN: https://${B_DOMAIN}
+      AUTH_ISSUER: https://${B_DOMAIN}
+      AUTH_AUDIENCE: tessera-api
+      AUTH_ADDITIONAL_ORIGINS: ""
+      ANDROID_ASSETLINKS_SHA256: ${ANDROID_ASSETLINKS_SHA256}
+      ANDROID_KEY_ATTESTATION_ROOTS_FILE: /app/certs/android-key-attestation-roots/google-attestation-roots.json
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN_B}
+      RELAY_INTERNAL_DRAIN_URL: http://relay-b:8080/internal/relay/drain
+      RELAY_INTERNAL_ENQUEUE_URL: http://relay-b:8080/internal/relay/envelopes
+      LOCAL_KMS_MASTER_KEY_FILE: /var/lib/tessera/local-kms/master.key
+      LOCAL_KMS_JWT_PRIVATE_KEY_FILE: /var/lib/tessera/local-kms/jwt-signing.pem
+      LOCAL_KMS_FEDERATION_PRIVATE_KEY_FILE: /var/lib/tessera/local-kms/federation-signing.pem
+      LOCAL_KMS_FIELD_KEY_ID: local-field-1
+      LOCAL_KMS_HMAC_KEY_ID: local-hmac-1
+      LOCAL_KMS_SIGNING_KEY_ID: local-jwt-1
+      LOCAL_KMS_FEDERATION_SIGNING_KEY_ID: local-federation-1
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: 8081
+      FEDERATION_RATE_LIMIT_PER_MINUTE: ${FEDERATION_RATE_LIMIT_PER_MINUTE:-120}
+    command: ["node", "dist/onprem-auth-main.js"]
+    volumes:
+      - ${KMS_B_DIR}:/var/lib/tessera/local-kms:ro
+      - ./certs:/certs:ro
+      - ./checks:/checks:ro
+    depends_on:
+      postgres-b:
+        condition: service_healthy
+      migrate-b-accounts:
+        condition: service_completed_successfully
+      relay-b:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  relay-b:
+    build: ../../server
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://tessera:${POSTGRES_PASSWORD}@postgres-b:5432/tessera_relay
+      AUTH_JWKS_URL: http://auth-b:8081/.well-known/jwks.json
+      AUTH_DEVICE_STATUS_URL: http://auth-b:8081/internal/auth/device-status
+      AUTH_ISSUER: https://${B_DOMAIN}
+      AUTH_AUDIENCE: tessera-api
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN_B}
+      PUBLIC_ORIGIN: https://${B_DOMAIN}
+      LISTEN_HOST: 0.0.0.0
+      LISTEN_PORT: 8080
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
+    command: ["node", "dist/main.js"]
+    volumes:
+      - ./certs:/certs:ro
+    depends_on:
+      postgres-b:
+        condition: service_healthy
+      migrate-b-relay:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      default:
+        aliases:
+          - a.tessera.test
+          - b.tessera.test
+    depends_on:
+      auth-a:
+        condition: service_healthy
+      auth-b:
+        condition: service_healthy
+      relay-a:
+        condition: service_healthy
+      relay-b:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-a-data:
+  postgres-b-data:
+  caddy-data:
+  caddy-config:

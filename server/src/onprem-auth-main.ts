@@ -59,6 +59,7 @@ function internalUrl(name: string, value: string): string {
     !(
       url.protocol === 'http:' &&
       (url.hostname === 'relay' ||
+        url.hostname.startsWith('relay-') ||
         url.hostname === 'localhost' ||
         url.hostname === '127.0.0.1')
     )
@@ -235,6 +236,9 @@ async function main(): Promise<void> {
     sql,
     keys: federationKeys,
     ownDomain: identityConfig.rpId,
+    rateLimitPerMinute: Number(
+      process.env.FEDERATION_RATE_LIMIT_PER_MINUTE ?? '120',
+    ),
   });
   const app = buildAuthApp({
     service,

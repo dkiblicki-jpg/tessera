@@ -1,0 +1,29 @@
+https://a.tessera.test {
+	tls /certs/a.crt /certs/a.key
+	encode zstd gzip
+
+	handle /v1/relay* {
+		reverse_proxy relay-a:8080
+	}
+	handle /internal/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy auth-a:8081
+	}
+}
+
+https://b.tessera.test {
+	tls /certs/b.crt /certs/b.key
+	encode zstd gzip
+
+	handle /v1/relay* {
+		reverse_proxy relay-b:8080
+	}
+	handle /internal/* {
+		respond 404
+	}
+	handle {
+		reverse_proxy auth-b:8081
+	}
+}

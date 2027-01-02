@@ -32,6 +32,7 @@ export class HttpRelayRevoker implements RelayRevoker {
       !(
         this.endpoint.protocol === 'http:' &&
         (this.endpoint.hostname === 'relay' ||
+          this.endpoint.hostname.startsWith('relay-') ||
           this.endpoint.hostname === 'localhost' ||
           this.endpoint.hostname === '127.0.0.1')
       )

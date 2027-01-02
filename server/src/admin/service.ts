@@ -249,6 +249,38 @@ export class AdminService {
     await this.audit('admin.federation.peer.removed', 'success', { domain });
   }
 
+  async rediscoverFederationPeer(domain: string): Promise<FederationPeer> {
+    if (this.deps.federation === undefined) {
+      throw new Error('federation_unavailable');
+    }
+    const peer = await this.deps.federation.rediscoverPeer(domain);
+    await this.audit('admin.federation.peer.rediscovered', 'success', {
+      domain: peer.domain,
+      key_ids: peer.server_keys.keys
+        .map((key) => (typeof key.kid === 'string' ? key.kid : '?'))
+        .join(','),
+    });
+    return peer;
+  }
+
+  async setFederationPeerAllowed(
+    domain: string,
+    allowed: boolean,
+  ): Promise<FederationPeer> {
+    if (this.deps.federation === undefined) {
+      throw new Error('federation_unavailable');
+    }
+    const peer = await this.deps.federation.setPeerAllowed(domain, allowed);
+    await this.audit(
+      allowed
+        ? 'admin.federation.peer.allowed'
+        : 'admin.federation.peer.blocked',
+      'success',
+      { domain: peer.domain },
+    );
+    return peer;
+  }
+
   async listAudit(): Promise<
     Array<{
       occurred_at: Date | string;

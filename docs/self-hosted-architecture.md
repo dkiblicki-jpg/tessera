@@ -152,8 +152,9 @@ SPKI pins и invite-регистрация в Android UI; сервер прин�
 Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
 Проверено на WSL2 Ubuntu/Docker: PostgreSQL 18, auth, relay, Caddy с
 internal CA, admin bootstrap/login/invite, invite API, backup/restore и
-restart persistence. Публичный customer DNS/ACME и live two-server federation
-ещё не проверены.
+restart persistence. Live two-server federation с TLS проверена в отдельном
+lab на self-signed CA ([deploy/federation-lab](../deploy/federation-lab/README.md));
+публичный customer DNS/ACME ещё не проверен.
 
 Рекомендуемый первый профиль:
 
@@ -186,7 +187,7 @@ restart persistence. Публичный customer DNS/ACME и live two-server fed
   ChatTransport remote text/receipt path и remote-contact storage/UI
   подключены, remote attachments поддержаны, remote receive/receipts и
   safety-number проверены two-transport тестом; Android Key Attestation
-  подключён; live two-server test ещё не подключён;
+  подключён; live two-server TLS lab и key rotation/block проверены;
 - мастер-ключ: HSM/PKCS#11/TPM или файл с restrictive ACL + systemd
   credentials для pilot; production — HSM/customer KMS;
 - field encryption/HMAC/ES256 signing ключи per-org;
@@ -309,8 +310,8 @@ Self-hosted меняет trust boundary:
 
 ## 9. Остающиеся шаги
 
-1. Проверить customer Linux host/public DNS/ACME и live two-server federation
-   (локальный WSL2 Docker stand уже проверен).
+1. Проверить customer Linux host/public DNS/ACME (локальный WSL2 Docker stand и
+   live two-server federation lab уже проверены).
 2. Android Key Attestation на физическом устройстве и ротация pinned Google
    roots/revocation.
 3. Admin backup/restore, key rotation, health/update и password recovery UI.
