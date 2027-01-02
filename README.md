@@ -89,7 +89,7 @@ docs/                 архитектура, threat model, крипта, API, r
 openapi.yaml          контракт API v1
 server/               TypeScript/Node: relay + auth + push-core + тесты (108 tests)
 android/              Kotlin :core + :app auth/account/chat UI + attachments/FCM push client
-ios/                  Swift package TesseraCore + XcodeGen app target TesseraApp (auth/recovery/chat/settings UI, app unit tests, unsigned simulator tests); signed build/TestFlight/device tests, production associated-domain/APNs entitlements и iOS SBOM ещё требуют проверки
+ios/                  Swift package TesseraCore + XcodeGen app target TesseraApp (auth/recovery/chat/settings UI, app unit tests, unsigned simulator tests); production AUTH/pins/associated-domain/APNs/App Attest build settings и archive script добавлены; Apple team/profile, signed build/TestFlight/device tests и iOS SBOM ещё требуют внешних ресурсов
 infra/                Terraform: relay DB (backup/PITR off), accounts DB (backup/PITR on, KMS, secrets), edge WAF
 .github/workflows/    CI, CodeQL, secret scan, SBOM (server/Android), emulator instrumentation, OpenAPI/Terraform gates
 scripts/              миграции и воспроизводимые проверки

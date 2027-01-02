@@ -26,18 +26,18 @@ targets:
         UIBackgroundModes: [fetch, remote-notification]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSCameraUsageDescription: "Scan a contact QR code. The camera is used only while the scanner is open."
-        TesseraAuthBaseURL: ""
-        TesseraTLSPins: ""
+        TesseraAuthBaseURL: "$(TESSERA_IOS_AUTH_BASE_URL)"
+        TesseraTLSPins: "$(TESSERA_IOS_TLS_PINS)"
         TesseraDeviceName: "Tessera iOS"
-        TesseraSupportEmail: ""
+        TesseraSupportEmail: "$(TESSERA_IOS_SUPPORT_EMAIL)"
         ITSAppUsesNonExemptEncryption: true
     entitlements:
       path: TesseraApp/TesseraApp.entitlements
       properties:
-        aps-environment: development
-        com.apple.developer.devicecheck.appattest-environment: development
+        aps-environment: "$(TESSERA_IOS_APS_ENVIRONMENT)"
+        com.apple.developer.devicecheck.appattest-environment: "$(TESSERA_IOS_APP_ATTEST_ENVIRONMENT)"
         com.apple.developer.associated-domains:
-          - webcredentials:auth.tessera.example
+          - webcredentials:$(TESSERA_IOS_ASSOCIATED_DOMAIN)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tessera.app
@@ -49,6 +49,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
+        TESSERA_IOS_AUTH_BASE_URL: ""
+        TESSERA_IOS_TLS_PINS: ""
+        TESSERA_IOS_SUPPORT_EMAIL: ""
+        TESSERA_IOS_ASSOCIATED_DOMAIN: auth.tessera.example
+        TESSERA_IOS_APS_ENVIRONMENT: development
+        TESSERA_IOS_APP_ATTEST_ENVIRONMENT: development
+      configs:
+        Debug:
+          TESSERA_IOS_APS_ENVIRONMENT: development
+          TESSERA_IOS_APP_ATTEST_ENVIRONMENT: development
+        Release:
+          TESSERA_IOS_APS_ENVIRONMENT: production
+          TESSERA_IOS_APP_ATTEST_ENVIRONMENT: production
   TesseraAppTests:
     type: bundle.unit-test
     platform: iOS

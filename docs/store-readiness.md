@@ -77,8 +77,10 @@
 
 ## 5. Explicitly not ready in this tree
 
-- iOS has not been compiled/tested; no signed iOS build or TestFlight.
-- Android release artifacts are unsigned; no Play signing.
+- iOS unsigned simulator CI has passed, and release env/archive configuration
+  exists; no signed iOS build, TestFlight or physical-device run yet.
+- Android has a signed pilot universal APK/AAB (local pilot key); no Play App
+  Signing and no production key custody.
 - Production KMS/FCM/APNs/Play Integrity/App Attest/Twilio credentials are
   absent.
 - AGPL decision, privacy/DPIA legal approval and external audits are pending.

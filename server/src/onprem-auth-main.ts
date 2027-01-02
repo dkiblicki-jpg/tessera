@@ -19,6 +19,10 @@ import {
   AndroidKeyAttestationVerifier,
   loadAndroidKeyAttestationRoots,
 } from './identity/android-key-attestation.js';
+import {
+  AppAttestVerifier,
+  CompositeAttestationVerifier,
+} from './identity/attestation.js';
 
 interface RuntimeConfig {
   readonly databaseUrl: string;
@@ -38,6 +42,9 @@ interface RuntimeConfig {
   readonly additionalOrigins: string[];
   readonly androidAssetLinkFingerprints: string[];
   readonly androidKeyAttestationRootsFile: string;
+  readonly appAttestBundleId?: string;
+  readonly appAttestTeamId?: string;
+  readonly appAttestAllowDevelopment: boolean;
   readonly publicOrigin: string;
   readonly issuer: string;
   readonly audience: string;
@@ -120,6 +127,13 @@ function loadConfig(): RuntimeConfig {
   const relayDrainUrl = required('RELAY_INTERNAL_DRAIN_URL');
   const jwtPrivateKeyPath = required('LOCAL_KMS_JWT_PRIVATE_KEY_FILE');
   const signingKeyId = required('LOCAL_KMS_SIGNING_KEY_ID');
+  const appAttestBundleId = process.env.APP_ATTEST_BUNDLE_ID?.trim() || undefined;
+  const appAttestTeamId = process.env.APP_ATTEST_TEAM_ID?.trim() || undefined;
+  if ((appAttestBundleId === undefined) !== (appAttestTeamId === undefined)) {
+    throw new Error(
+      'APP_ATTEST_BUNDLE_ID and APP_ATTEST_TEAM_ID must be set together',
+    );
+  }
   return {
     databaseUrl: required('DATABASE_URL'),
     masterKeyPath: required('LOCAL_KMS_MASTER_KEY_FILE'),
@@ -153,6 +167,11 @@ function loadConfig(): RuntimeConfig {
       process.env.ANDROID_KEY_ATTESTATION_ROOTS_FILE ??
         'certs/android-key-attestation-roots/google-attestation-roots.json',
     ),
+    ...(appAttestBundleId === undefined || appAttestTeamId === undefined
+      ? {}
+      : { appAttestBundleId, appAttestTeamId }),
+    appAttestAllowDevelopment:
+      process.env.APP_ATTEST_ALLOW_DEVELOPMENT === 'true',
     publicOrigin: httpsUrl('AUTH_PUBLIC_ORIGIN', required('AUTH_PUBLIC_ORIGIN')),
     issuer: required('AUTH_ISSUER'),
     audience: required('AUTH_AUDIENCE'),
@@ -205,10 +224,10 @@ async function main(): Promise<void> {
     identityConfig.audience,
   );
 
-  // On-prem pilot: no SMS provider and no Play Integrity/App Attest. Android
-  // registration/login requires a hardware-backed Android Key Attestation
-  // certificate chain verified against pinned Google roots.
-  const attestation = new AndroidKeyAttestationVerifier({
+  // On-prem pilot: no SMS. Android uses hardware-backed Key Attestation;
+  // iOS App Attest is enabled only when the operator supplies the signed
+  // app's bundle/team identifiers.
+  const androidAttestation = new AndroidKeyAttestationVerifier({
     trustedRoots: loadAndroidKeyAttestationRoots(
       config.androidKeyAttestationRootsFile,
     ),
@@ -216,6 +235,18 @@ async function main(): Promise<void> {
     signingCertDigests: config.androidAssetLinkFingerprints,
     revocationList: new CachedRevocationList(),
   });
+  const attestation =
+    config.appAttestBundleId !== undefined &&
+    config.appAttestTeamId !== undefined
+      ? new CompositeAttestationVerifier(
+          androidAttestation,
+          new AppAttestVerifier({
+            bundleIdentifier: config.appAttestBundleId,
+            teamIdentifier: config.appAttestTeamId,
+            allowDevelopmentEnvironment: config.appAttestAllowDevelopment,
+          }),
+        )
+      : androidAttestation;
   const service = new IdentityService({
     sql,
     keys,
@@ -269,7 +300,7 @@ async function main(): Promise<void> {
   registerAdminRoutes(app, { service: admin, backup });
   app.log.warn(
     { event: 'onprem_pilot_mode' },
-    'SMS is disabled; Android Key Attestation and invite-only onboarding are enabled',
+    'SMS is disabled; device attestation and invite-only onboarding are enabled',
   );
 
   const cleanup = async (): Promise<void> => {

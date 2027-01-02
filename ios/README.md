@@ -2,9 +2,11 @@
 
 **Статус: исходники написаны; CI macOS jobs `ios-core-build`/`ios-app-build`
 observed green 2027-01-01 (50 core + 7 app tests, 0 failures, Xcode 26.0.1).**
-В этом окружении Windows нет Xcode/Swift. Это не production-ready: signed
-app/TestFlight, physical-device App Attest/Secure Enclave/APNs/associated-domain
-и device-тесты не подтверждены.
+В этом окружении Windows нет Xcode/Swift. Release configuration is now
+environment-driven and the archive/TestFlight script is present, but this is
+not production-ready: signed app/TestFlight, physical-device App
+Attest/Secure Enclave/APNs/associated-domain and device tests are not verified;
+an Apple Developer team/account remains external.
 
 CI jobs: `.github/workflows/ci.yml` → `ios-core-build` (macOS 15, Xcode 26.0.1,
 iPhone 16 Simulator, `xcodebuild test` для Swift package) и `ios-app-build`
@@ -14,7 +16,9 @@ iPhone 16 Simulator, `xcodebuild test` для Swift package) и `ios-app-build`
 Swift Package `TesseraCore` содержит ядро клиента, auth-core, chat/attachment
 transport и локальные store. `ios/project.yml` и `ios/TesseraApp/` добавляют
 XcodeGen app target и SwiftUI auth/chat/settings UI; production AUTH URL/
-pins/associated domain и signed build ещё требуют настройки. Будущий/текущий
+pins/associated domain передаются build settings (см.
+[docs/runbooks/ios-release.md](../docs/runbooks/ios-release.md)), но signed build
+ещё требует Apple team/profile. Будущий/текущий
 UI вызывает публичный API `TesseraSession`, `TesseraClient`,
 `TesseraAuthClient`, `ChatTransport`.
 
