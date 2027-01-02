@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
 блокируется на загрузке внешней зависимости; в этом окружении использован
 именно этот путь.
 
-- `:core:testDebugUnitTest`: **74 tests, 11 test files, 0 failures** (attachment,
+- `:core:testDebugUnitTest`: **84 tests, 0 failures** (attachment,
   DPoP, AuthApi/device registration, prekey/resolve/upload/device identity,
   TOTP/Argon2, relay client + 401 token refresh, retention policy, libsignal
   session store/server-bundle conversion, EnvelopeCodec, ChatTransport
@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
   ack/drop before decryption, safety-number
   match/verify, DPoP WebSocket wake over pinned TLS). Отчёт:
   [chat-core transport evidence](../docs/evidence/2026-12-30-android-chat-core.md).
-- `:app:testDebugUnitTest`: **36 tests, 6 files, 0 failures** (ViewModel
+- `:app:testDebugUnitTest`: **38 tests, 0 failures** (ViewModel
   initialization/fail-closed, passkey login device-id suggestion, SMS
   lost-TOTP/lost-passkey recovery state, full 72h recovery, pending recovery cancel, recovery-code rotation, TOTP reset, backup passkey, passkey list/remove/rename, device rename, push sync on home/logout, WebAuthn
   userHandle parsing, contact QR payload/parser, Play Integrity nonce vector, and ChatViewModel
@@ -63,12 +63,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-instrumentatio
   [passkey labels evidence](../docs/evidence/2026-12-31-passkey-labels.md).
 - `:core:assembleDebug`: успешно, AAR собран; `:app:assembleDebug`: успешно,
   debug APK ~670 MB (все ABI, с FCM). `:app:bundleRelease`/`:app:assembleRelease`
-  проходят R8/lintVital: AAB ~173 MB (ABI splits), release APK ~629 MB
-  unsigned. Signing hook читает `TESSERA_RELEASE_STORE_FILE`,
+  проходят R8/lintVital: AAB ~182 MB (ABI splits), signed universal release
+  APK ~660 MB. Signing hook читает `TESSERA_RELEASE_STORE_FILE`,
   `TESSERA_RELEASE_STORE_PASSWORD`, `TESSERA_RELEASE_KEY_ALIAS`,
-  `TESSERA_RELEASE_KEY_PASSWORD`; проверен временным test-key и `jarsigner`.
-  Production key/Play App Signing не настроены. Evidence:
-  [release build/signing hook](../docs/evidence/2026-12-30-android-release-build.md).
+  `TESSERA_RELEASE_KEY_PASSWORD`; проверен локальным pilot key, `apksigner`
+  verified (APK Signature Scheme v2). Production key/Play App Signing не
+  настроены. Evidence:
+  [pilot release](../docs/evidence/2027-01-02-android-pilot-release.md) и
+  [runbook](../docs/runbooks/android-pilot-release.md).
 - `:app:androidSbom`: CycloneDX 1.5, **168 components** из
   `releaseRuntimeClasspath`; включает libsignal/sqlcipher/Firebase/AndroidX,
   local `com.tessera:core`. Без Gradle Plugin Portal (сеть сборки ограничена).
