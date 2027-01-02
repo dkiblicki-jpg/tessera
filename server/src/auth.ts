@@ -339,7 +339,7 @@ export class HttpDeviceStatusChecker {
     const url = new URL(endpoint);
     if (
       url.protocol !== 'https:' &&
-      !['localhost', '127.0.0.1', '::1'].includes(url.hostname)
+      !['auth', 'relay', 'localhost', '127.0.0.1', '::1'].includes(url.hostname)
     ) {
       throw new Error('device status endpoint must use HTTPS');
     }

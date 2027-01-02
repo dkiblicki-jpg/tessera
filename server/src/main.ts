@@ -48,6 +48,23 @@ function httpsUrl(name: string, value: string): string {
   return url.toString();
 }
 
+function internalUrl(name: string, value: string): string {
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:' &&
+    !(
+      url.protocol === 'http:' &&
+      (url.hostname === 'auth' ||
+        url.hostname === 'relay' ||
+        url.hostname === 'localhost' ||
+        url.hostname === '127.0.0.1')
+    )
+  ) {
+    throw new Error(`${name} must use HTTPS or the internal auth host`);
+  }
+  return url.toString();
+}
+
 function positiveInt(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === '') return fallback;
@@ -61,8 +78,8 @@ function positiveInt(name: string, fallback: number): number {
 function loadConfig(): RuntimeConfig {
   return {
     databaseUrl: required('DATABASE_URL'),
-    jwksUrl: httpsUrl('AUTH_JWKS_URL', required('AUTH_JWKS_URL')),
-    authDeviceStatusUrl: httpsUrl(
+    jwksUrl: internalUrl('AUTH_JWKS_URL', required('AUTH_JWKS_URL')),
+    authDeviceStatusUrl: internalUrl(
       'AUTH_DEVICE_STATUS_URL',
       required('AUTH_DEVICE_STATUS_URL'),
     ),

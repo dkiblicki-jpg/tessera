@@ -5,6 +5,12 @@
 		reverse_proxy relay:8080
 	}
 
+	# Internal service-to-service endpoints are reachable only on the Docker
+	# network (relay -> auth) and must not be exposed through the public proxy.
+	handle /internal/* {
+		respond 404
+	}
+
 	handle {
 		reverse_proxy auth:8081
 	}

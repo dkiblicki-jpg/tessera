@@ -37,8 +37,10 @@ Tessera — проектный репозиторий защищённого м�
 | SLO, мониторинг, runbooks | [docs/operations.md](docs/operations.md), [docs/runbooks.md](docs/runbooks.md) | спроектировано |
 | План выхода | [docs/rollout.md](docs/rollout.md) | спроектировано |
 
-Проверено в этом окружении: backend — 105 unit/integration tests (+2 live PostgreSQL tests: wake bus and two-instance relay), typecheck и
-build; Android `:core` — 84 JVM unit-тестов, `:app` — 38 unit-тестов,
+Проверено в этом окружении: backend — 106 unit/integration tests (+2 live PostgreSQL tests: wake bus and two-instance relay), typecheck и
+build; on-prem Compose — PostgreSQL 18, auth, relay, Caddy HTTPS with
+internal CA, admin bootstrap/login/invite, invite API, backup/restore и
+restart persistence на WSL2; Android `:core` — 84 JVM unit-тестов, `:app` — 38 unit-тестов,
 `assembleDebug`, install/launch на API 37 emulator (fail-closed
 **Configuration required** без сетевых запросов); instrumentation — **10 core
 тестов, 0 failures на API 37**, включая `deleteConversation`,
@@ -82,7 +84,7 @@ FCM/APNs credentials, packet capture, app-store и внешний аудит.
 ```text
 docs/                 архитектура, threat model, крипта, API, retention, runbooks
 openapi.yaml          контракт API v1
-server/               TypeScript/Node: relay + auth + push-core + тесты (105 tests)
+server/               TypeScript/Node: relay + auth + push-core + тесты (106 tests)
 android/              Kotlin :core + :app auth/account/chat UI + attachments/FCM push client
 ios/                  Swift package TesseraCore + XcodeGen app target TesseraApp (auth/recovery/chat/settings UI, app unit tests, unsigned simulator tests); signed build/TestFlight/device tests, production associated-domain/APNs entitlements и iOS SBOM ещё требуют проверки
 infra/                Terraform: relay DB (backup/PITR off), accounts DB (backup/PITR on, KMS, secrets), edge WAF

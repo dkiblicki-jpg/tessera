@@ -368,7 +368,7 @@ function federationPage(
 <label>Peer domain <input name="domain" type="text" placeholder="partner.example.org" required></label>
 <button type="submit">Discover and allow</button>
 </form>
-<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Signed address resolution, remote prekey lookup, device-facing remote send and server-to-server envelope delivery are available; receipts and Android remote contacts are not implemented in this pilot slice.</p>
+<p>The server fetches <code>https://&lt;domain&gt;/.well-known/tessera-federation.json</code> over HTTPS and allows only validated peers. Signed address resolution, remote prekey lookup, device-facing remote send and server-to-server envelope delivery are available. Android remote contacts, attachments, receipts and safety-number verification are implemented and covered by the two-transport core test; live TLS two-server validation is still pending.</p>
 <table><thead><tr><th>Domain</th><th>Endpoint</th><th>Server key IDs</th><th>Status</th><th>Discovered</th><th></th></tr></thead>
 <tbody>${rows || '<tr><td colspan="6">No federation peers yet.</td></tr>'}</tbody></table>`;
 }

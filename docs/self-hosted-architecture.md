@@ -150,7 +150,10 @@ SPKI pins и invite-регистрация в Android UI; сервер прин�
 ### 4.1 Минимальный single-node pilot
 
 Deployment-файлы: [deploy/onprem/README.md](../deploy/onprem/README.md).
-Пока не проверены на Linux/Docker-хосте; local tests не заменяют compose run.
+Проверено на WSL2 Ubuntu/Docker: PostgreSQL 18, auth, relay, Caddy с
+internal CA, admin bootstrap/login/invite, invite API, backup/restore и
+restart persistence. Публичный customer DNS/ACME и live two-server federation
+ещё не проверены.
 
 Рекомендуемый первый профиль:
 
@@ -306,7 +309,8 @@ Self-hosted меняет trust boundary:
 
 ## 9. Остающиеся шаги
 
-1. Проверить реальный Docker/Linux/TLS стенд и live two-server federation.
+1. Проверить customer Linux host/public DNS/ACME и live two-server federation
+   (локальный WSL2 Docker stand уже проверен).
 2. Android Key Attestation на физическом устройстве и ротация pinned Google
    roots/revocation.
 3. Admin backup/restore, key rotation, health/update и password recovery UI.

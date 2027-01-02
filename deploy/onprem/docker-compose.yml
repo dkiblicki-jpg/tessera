@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_ACCOUNTS_PASSWORD}
     volumes:
-      - accounts-data:/var/lib/postgresql/data
+      - accounts-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d tessera_accounts"]
       interval: 5s
@@ -21,7 +21,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_RELAY_PASSWORD}
     volumes:
-      - relay-data:/var/lib/postgresql/data
+      - relay-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d tessera_relay"]
       interval: 5s
@@ -69,7 +69,7 @@ services:
       LISTEN_PORT: 8081
     command: ["node", "dist/onprem-auth-main.js"]
     volumes:
-      - ../../server/data/local-kms:/var/lib/tessera/local-kms:ro
+      - ${LOCAL_KMS_HOST_DIR:-../../server/data/local-kms}:/var/lib/tessera/local-kms:ro
     depends_on:
       postgres-accounts:
         condition: service_healthy

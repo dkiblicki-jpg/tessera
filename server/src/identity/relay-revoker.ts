@@ -27,8 +27,16 @@ export class HttpRelayRevoker implements RelayRevoker {
     private readonly timeoutMs = 5_000,
   ) {
     this.endpoint = new URL(endpoint);
-    if (this.endpoint.protocol !== 'https:' && this.endpoint.hostname !== 'localhost') {
-      throw new Error('relay drain endpoint must use HTTPS');
+    if (
+      this.endpoint.protocol !== 'https:' &&
+      !(
+        this.endpoint.protocol === 'http:' &&
+        (this.endpoint.hostname === 'relay' ||
+          this.endpoint.hostname === 'localhost' ||
+          this.endpoint.hostname === '127.0.0.1')
+      )
+    ) {
+      throw new Error('relay drain endpoint must use HTTPS or the internal relay host');
     }
   }
 

@@ -124,9 +124,10 @@ create a one-time invite under **Invitations**. Each invite requires a localpart
 The admin UI currently exposes dashboard, invitations, users/devices,
 federation peer discovery/allowlist, and audit. Signed address resolution,
 remote prekey/device lookup, device-facing federation API and server-to-server
-envelope delivery are implemented; receipts, Android remote-contact
-integration, backup/restore, key rotation, and update controls are not yet
-implemented.
+envelope delivery are implemented; Android remote contacts, attachments,
+receipts and safety numbers are covered by the two-transport core test. There
+is no key-rotation or update-control UI; backup/restore is available through
+the manual scripts below.
 
 ## 5. Invite-only registration
 
@@ -147,7 +148,11 @@ flow. Do not put invite codes in logs, chat, or tickets.
 
 - **Accounts DB**: back up the `accounts-data` volume/pg_dump and the local KMS
   files; test restore. Losing the KMS files makes accounts fields/sessions
-  unreadable.
+  unreadable. Manual scripts from `deploy/onprem`:
+  `./backup-accounts.sh /secure/path/accounts.dump` and
+  `./verify-restore.sh /secure/path/accounts.dump` (the latter restores into a
+  temporary database and drops it). No PITR/automated backup schedule is
+  configured yet.
 - **Relay DB**: **no backup/PITR/snapshot** by design. Do not configure automatic
   backups on the relay volume/DB. Envelopes are temporary and may be lost.
 - **Keys**: offline backup of `master.key` and `jwt-signing.pem`; never put them
@@ -165,7 +170,34 @@ flow. Do not put invite codes in logs, chat, or tickets.
   attestation;
 - federation is allowlist-only; live two-server TLS validation is still pending;
 - no HSM/customer KMS; local key files only;
-- federation allowlist add/remove UI exists, but there is no backup/restore or
-  key-rotation UI;
-- no tested Docker run in the current Windows development environment — this
-  compose file is a deployment deliverable that still needs a Linux host run.
+- federation allowlist add/remove UI exists, but there is no key-rotation UI
+  and no backup/restore UI (manual scripts only);
+- tested on WSL2 Ubuntu/Docker with `SITE_DOMAIN=localhost` and Caddy's
+  internal CA; a customer Linux host, public DNS/ACME certificate and live
+  two-server federation still need an external stand.
+
+## 8. Local WSL2 verification — 2027-01-02
+
+The single-node profile was started from `deploy/onprem` on Ubuntu 26.04 under
+WSL2 with Docker Engine 29.1.3 and Docker Compose 2.40.3. Local verification:
+
+- PostgreSQL 18: two databases, migration services completed;
+- Caddy: HTTPS via internal CA, HTTP 308 to HTTPS, `/internal/*` returns 404;
+- auth/relay health checks healthy through Compose;
+- admin bootstrap created an operator; TOTP login and the invitations page
+  worked; an invite created in the admin UI was listed and persisted;
+- `POST /v1/registration/invite` redeemed an invite and returned a ticket;
+- no-DPoP relay request returned 401; the public federation well-known document
+  listed the server federation key;
+- `docker compose restart` preserved accounts, admin session and invites;
+- `backup-accounts.sh` produced a custom-format dump and `verify-restore.sh`
+  restored it into a temporary DB (24 public tables, one admin user).
+
+Fixes found by this run and now committed: PostgreSQL 18 data mount moved to
+`/var/lib/postgresql`; internal auth/relay HTTP URLs are allowed only for
+Docker service hostnames; Caddy blocks `/internal/*`; KMS host directory is
+configurable.
+
+Not verified: a customer Linux host/public DNS/ACME certificate, live two-server
+federation over TLS, Android client against this stack, and hardware-backed
+Key Attestation on a physical device.
