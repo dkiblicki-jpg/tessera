@@ -59,3 +59,25 @@ The emulator smoke installed the signed APK, launched
 
 The emulator is explicitly not acceptable for the hardware-attestation or final
 release gate.
+
+## Simulator closure attempt (2027-01-02, later run)
+
+An API 37 emulator was configured with the debug app, a local test credential
+provider and a server test configuration. The app still failed closed before
+registration with:
+
+```text
+Hardware security unavailable
+This device did not provide a hardware-backed Android Keystore key. Tessera
+refuses to create local storage or an auth key in software-only mode.
+```
+
+That is the intended production behavior: the DPoP key, token/recovery stores
+and SQLCipher database key all require hardware-backed Keystore. The emulator
+has no TEE/StrongBox, so it cannot complete auth/chat E2E without a test-only
+software-key/attestation bypass. Such a bypass would not satisfy Sprint 5's
+hardware security gate and was not merged.
+
+The existing core instrumentation suite still passes on this emulator:
+**10 tests, 0 failures**. Instrumentation with test-only keys is not a release
+acceptance substitute.

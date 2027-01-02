@@ -101,7 +101,11 @@ These require two physical Android devices and real customer servers:
 
 The API 37 emulator smoke test installed and launched the signed release APK
 without a crash, but the emulator is not acceptable for hardware attestation or
-final E2E acceptance.
+final E2E acceptance. A later debug run with server config failed closed with
+**Hardware security unavailable** because the emulator has no TEE/StrongBox;
+the DPoP key, token stores and SQLCipher key require hardware-backed Keystore.
+A software-only simulator profile would not validate this sprint's security
+gate.
 
 ## Known release limits
 
